@@ -223,7 +223,10 @@ func devEngine(mux *http.ServeMux, j func(http.ResponseWriter, any)) {
 		}
 		j(w, map[string]string{"value": id})
 	})
-	mux.HandleFunc("/clip/cancel", func(w http.ResponseWriter, r *http.Request) { clips.Cancel(r.URL.Query().Get("id")); j(w, map[string]string{}) })
+	mux.HandleFunc("/clip/cancel", func(w http.ResponseWriter, r *http.Request) {
+		clips.Cancel(r.URL.Query().Get("id"))
+		j(w, map[string]string{})
+	})
 	mux.HandleFunc("/ytdl", func(w http.ResponseWriter, r *http.Request) { j(w, ytdlInfo()) })
 	mux.HandleFunc("/mpv/shot", func(w http.ResponseWriter, r *http.Request) {
 		p := filepath.Join(os.TempDir(), "lumen-shot-"+r.URL.Query().Get("name")+".png")
