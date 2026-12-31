@@ -3,7 +3,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const vEl = $("v"), stage = $("stage"), app = $("app");
-const VERSION = "2.0.0";
+const VERSION = "2.0.1";
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 /* =====================================================================

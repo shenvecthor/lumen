@@ -2,6 +2,12 @@
 
 All notable changes to Lumen. Downloads for each version are on the [Releases page](../../releases).
 
+## 2.0.1
+
+- Fixed: the start screen's tagline sat to the left and the hint line overlapped the buttons.
+- Fixed: with start screen animation set to Still, some animations still played.
+- The heart in About is now a red dot-matrix heart.
+
 ## 2.0.0 — the Dot release
 
 - **A new look for the whole app.** Monochrome and flat: pure black, hairline outlines, round white controls and one signal-red accent for the things that matter (the playhead, HDR, errors, search matches). Headings and the wordmark use a dot-matrix display face, labels and numbers a monospace, everything else Space Grotesk. Fonts are bundled, so it looks the same on every PC. Themes are now Black, Charcoal, Graphite and Paper (light).

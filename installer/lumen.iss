@@ -1,5 +1,5 @@
 ﻿; Lumen installer (Inno Setup 6). Built by .github/workflows/release.yml:
-;   iscc /DAppVersion=2.0.0 /DArch=x64 /DSourceDir=..\stage\x64 installer\lumen.iss
+;   iscc /DAppVersion=2.0.1 /DArch=x64 /DSourceDir=..\stage\x64 installer\lumen.iss
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
