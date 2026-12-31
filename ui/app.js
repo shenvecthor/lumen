@@ -3033,7 +3033,8 @@ function hideLanding(){
   const go = () => {
     if (revealWait) { revealWait(); revealWait = null; }
     if (!e.classList.contains("opening") || e.classList.contains("reveal")) return;
-    const wait = 320 - (performance.now() - t0);                 // let the blades start opening first
+    const wait = (engine === "mpv" && !go.held ? 260 : 0) + 320 - (performance.now() - t0);   // blades first; the engine's first frame lands a moment after "ready"
+    go.held = true;
     if (wait > 0) { revealT = setTimeout(go, wait); return; }
     const ir = $("iris").getBoundingClientRect(), r = e.getBoundingClientRect();
     if (!r.width || !ir.width) return finishReveal();
