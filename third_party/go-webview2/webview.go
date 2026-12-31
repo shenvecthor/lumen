@@ -250,6 +250,12 @@ func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
 			_, _, _ = w32.User32DestroyWindow.Call(hwnd)
 		case w32.WMDestroy:
 			w.Terminate()
+		case 0x0232: // WM_EXITSIZEMOVE — Lumen patch: give the page the keyboard back after a move or resize
+			if w.autofocus {
+				w.browser.Focus()
+			}
+			r, _, _ := w32.User32DefWindowProcW.Call(hwnd, msg, wp, lp)
+			return r
 		case 0x0083: // WM_NCCALCSIZE — Lumen patch: borderless mini player
 			if NoFrame && wp != 0 {
 				return 0
@@ -270,6 +276,9 @@ func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
 			}
 			if w.minsz.X > 0 && w.minsz.Y > 0 {
 				lpmmi.PtMinTrackSize = w.minsz
+			}
+			if NoFrame { // Lumen patch: the mini player may be much smaller than the normal window
+				lpmmi.PtMinTrackSize = w32.Point{X: 200, Y: 80}
 			}
 		default:
 			r, _, _ := w32.User32DefWindowProcW.Call(hwnd, msg, wp, lp)
