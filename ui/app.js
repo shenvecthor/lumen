@@ -737,7 +737,7 @@ function setVol(x, show){
 function setMute(m){ saved.muted = m; v.muted = m; updateVolIcon(); persist(); }
 const SPEEDS = [0.25, .5, .75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const speedLabel = x => (x % 1 ? x : x.toFixed(0)) + "×";
-function setSpeed(x, quiet){ S.speed = x; v.playbackRate = x; $("bSpeed").textContent = speedLabel(x); if (!quiet) toast(`Speed ${x}×`); }
+function setSpeed(x, quiet){ S.speed = x; v.playbackRate = x; $("bSpeed").textContent = speedLabel(x); $("bSpeed").classList.toggle("on", x !== 1); if (!quiet) toast(`Speed ${x}×`); }
 function speedStep(d){
   const st = settings.speedStepMode;
   if (st !== "preset") return setSpeed(Math.round(clamp(S.speed + d * st, .25, 4) * 100) / 100);   // MPC-HC style fixed step
@@ -754,11 +754,14 @@ function saveResume(){
   persist();
 }
 function updatePlayIcon(){
-  $("playIcon").setAttribute("href", v.paused ? "#i-play" : "#i-pause");
+  const was = $("playIcon").getAttribute("href"), now = v.paused ? "#i-play" : "#i-pause";
+  $("playIcon").setAttribute("href", now);
+  stage.classList.toggle("is-paused", v.paused && idx >= 0);
+  if (was !== now) { const b = $("bPlay"); b.classList.remove("morph"); void b.offsetWidth; b.classList.add("morph"); }
   const cur = $("list").querySelector(".it.cur use");
   if (cur) cur.setAttribute("href", v.paused ? (list[idx]?.kind === "audio" ? "#i-note" : "#i-film") : "#i-pause");
 }
-function updateVolIcon(){ $("volIcon").setAttribute("href", saved.muted || saved.volume === 0 ? "#i-mute" : saved.volume < .5 ? "#i-vol1" : "#i-vol"); }
+function updateVolIcon(){ $("volume").style.setProperty("--v", saved.muted ? 0 : saved.volume); $("volIcon").setAttribute("href", saved.muted || saved.volume === 0 ? "#i-mute" : saved.volume < .5 ? "#i-vol1" : "#i-vol"); }
 function updateToggles(){
   $("bShuffle").classList.toggle("on", S.shuffle);
   $("bRepeat").classList.toggle("on", S.repeat !== "off");
@@ -1108,6 +1111,7 @@ async function mpvThumbAt(t){
 function seekPos(e){ const r = seek.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); }
 seek.addEventListener("pointermove", e => {
   const p = seekPos(e), tip = $("tip"), t = p * (v.duration || 0);
+  $("ghost").style.width = p * 100 + "%";
   const ch = chapterAt(t);
   $("tipChap").textContent = ch ? chapterName(ch) : ""; $("tipTime").textContent = fmt(t);
   hoverSegment(ch);
@@ -1843,7 +1847,7 @@ function updateTitles(){
   t("bList", "Playlist", "playlist"); t("bAdjust", "Video & audio adjustments", "adjust"); t("bPal", "Command palette", "palette");
   t("bMini", S.mini ? "Back to the full window" : "Mini player", "mini");
   $("emptyKeys").innerHTML = [["palette","Command palette"],["open","Open"],["openUrl","Open link"],["full","Fullscreen"],["settings","Settings"],["shortcuts","All shortcuts"]]
-    .map(([id, l]) => `<span>${keyLabel(id).split("+").map(p => `<kbd>${esc(p)}</kbd>`).join("")}${l}</span>`).join("");
+    .map(([id, l], i) => `<button class="kchip" data-act="${id}" style="--i:${i}" title="${esc(l)}"><span class="caps">${keyLabel(id).split("+").map(p => `<kbd>${esc(p)}</kbd>`).join("")}</span><span class="kl">${l}</span></button>`).join("");
 }
 
 /* =====================================================================
@@ -2303,7 +2307,13 @@ $("bSpeed").onclick = e => { const i = SPEEDS.indexOf(S.speed); setSpeed(e.shift
 $("bSpeed").oncontextmenu = e => { e.preventDefault(); setSpeed(1); };
 $("time").onclick = () => { settings.ctrl.timeMode = settings.ctrl.timeMode === "total" ? "remaining" : "total"; updateTime(); persist(); };
 $("emptyOpen").onclick = openFiles; $("emptyFolder").onclick = openFolder; $("emptyLink").onclick = () => openUrlModal();
-$("bPal").onclick = () => openPalette(); $("bMini").onclick = () => toggleMini();
+$("bPal").onclick = () => openPalette();
+$("emptyKeys").addEventListener("click", e => { const b = e.target.closest(".kchip"); if (b) { hitChip(b.dataset.act); ACT[b.dataset.act].fn(); } });
+function hitChip(id){
+  if ($("empty").classList.contains("hidden")) return;
+  const b = $("emptyKeys").querySelector(`[data-act="${id}"]`); if (!b) return;
+  b.classList.remove("hit"); void b.offsetWidth; b.classList.add("hit");
+} $("bMini").onclick = () => toggleMini();
 $("iris").onclick = async () => {
   const ir = $("iris"); ir.classList.add("peek");
   const items = await host.dialog("files") || [];
@@ -2347,7 +2357,7 @@ window.addEventListener("keydown", e => {
   const combo = comboOf(e); const id = combo && keyMap[combo];
   if (id) {
     if (e.target.type === "range" && /Arrow/.test(combo)) return;   // let sliders use the arrow keys
-    e.preventDefault(); ACT[id].fn(); if (!fullscreen) wake();
+    e.preventDefault(); hitChip(id); ACT[id].fn(); if (!fullscreen) wake();
   } else if (c && !["v", "c", "x", "a"].includes(lk)) e.preventDefault();     // Ctrl+V pastes links (see the paste handler)
 });
 window.addEventListener("keyup", e => { if (e.key === "Alt") document.body.classList.remove("alt"); });
@@ -2891,6 +2901,7 @@ function buildMote(){
 function placeHorizon(){
   const sign = $("sign"), hero = sign.parentElement;
   $("empty").style.setProperty("--hz", hero.offsetTop + sign.offsetTop + sign.offsetHeight + 10 + "px");
+  const ir = $("iris"); if (ir && ir.offsetWidth) $("empty").style.setProperty("--irisY", hero.offsetTop + sign.offsetTop + ir.offsetTop + ir.offsetHeight / 2 + "px");
 }
 new ResizeObserver(placeHorizon).observe($("empty"));
 /* ---- GPU neon sign ---- */
@@ -3008,14 +3019,7 @@ function buildIris(){
     <circle class="rim" r="92"/>
     <circle class="glint" r="86" pathLength="100" stroke-dasharray="10 90" transform="rotate(198)"/>`;
 }
-function grainTile(){
-  const c = document.createElement("canvas"); c.width = c.height = 128;
-  const g = c.getContext("2d"), im = g.createImageData(128, 128);
-  for (let i = 0; i < im.data.length; i += 4) { const x = Math.random() * 255 | 0; im.data[i] = im.data[i + 1] = im.data[i + 2] = x; im.data[i + 3] = 255; }
-  g.putImageData(im, 0, 0); return c.toDataURL("image/png");
-}
 buildIris();
-try { $("empty").style.setProperty("--grain", `url(${grainTile()})`); } catch {}
 
 // A file is starting: the iris swings wide open and the picture appears through it.
 let revealT = 0, revealWait = null, landJustShown = 0;

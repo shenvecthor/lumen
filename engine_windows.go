@@ -30,6 +30,13 @@ var (
 	pIsIconicEng     = user32.NewProc("IsIconic")
 	pIsWindowVisible = user32.NewProc("IsWindowVisible")
 	pCreateWindowExW = user32.NewProc("CreateWindowExW")
+	pSetWindowRgn    = user32.NewProc("SetWindowRgn")
+	gdi32            = windows.NewLazySystemDLL("gdi32.dll")
+	pCreateRoundRgn  = gdi32.NewProc("CreateRoundRectRgn")
+	pCreateRectRgn   = gdi32.NewProc("CreateRectRgn")
+	pCombineRgn      = gdi32.NewProc("CombineRgn")
+	pDeleteObject    = gdi32.NewProc("DeleteObject")
+	isWin11          = windows.RtlGetVersion().BuildNumber >= 22000
 	kernel32         = windows.NewLazySystemDLL("kernel32.dll")
 	pGetModuleHandle = kernel32.NewProc("GetModuleHandleW")
 )
@@ -46,6 +53,14 @@ type engine struct {
 	video  uintptr  // child window mpv draws into
 	clear  bool     // WebView2 background made transparent
 	want   [5]int32 // where the page wants the video, client px (applied once the window exists)
+	client [2]int32 // Lumen's client size when want was set
+	rgnKey [7]int32 // the video window's current corner shape
+}
+
+func (e *engine) clientSize() [2]int32 {
+	var r rect
+	pGetClientRect.Call(e.parent, uintptr(unsafe.Pointer(&r)))
+	return [2]int32{r.R - r.L, r.B - r.T}
 }
 
 func (e *engine) emit(js string) {
@@ -82,6 +97,9 @@ func (e *engine) start() (*Player, error) {
 			h, _, _ := pCreateWindowExW.Call(wsExToolWindow|wsExNoActivate, uintptr(unsafe.Pointer(u16("STATIC"))), uintptr(unsafe.Pointer(u16("Lumen video"))),
 				wsPopup|wsClipChildren|ssBlackRect, 0, 0, 16, 16, 0, 0, hinst, 0)
 			e.video = h
+			off := int32(1) // DWMWA_TRANSITIONS_FORCEDISABLED: Lumen and its video window change size together
+			pDwmSetWindowAttribute.Call(e.parent, 3, uintptr(unsafe.Pointer(&off)), 4)
+			pDwmSetWindowAttribute.Call(h, 3, uintptr(unsafe.Pointer(&off)), 4)
 		})
 		go e.apply()
 		if e.video == 0 {
@@ -120,9 +138,10 @@ func (e *engine) place(x, y, w, h float64, show bool) {
 	if show {
 		pos[4] = 1
 	}
+	cs := e.clientSize()
 	e.mu.Lock()
 	same := pos == e.want
-	e.want = pos
+	e.want, e.client = pos, cs
 	e.mu.Unlock()
 	if !same {
 		e.apply()
@@ -152,16 +171,75 @@ func (e *engine) apply() {
 		band = ^uintptr(0) // HWND_TOPMOST (-1)
 	}
 	pSetWindowPos.Call(video, band, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
+	e.corners(video, pos)
 	pSetWindowPos.Call(video, e.parent, uintptr(pt.X), uintptr(pt.Y), uintptr(pos[2]), uintptr(pos[3]), swpNoActivate|0x0040) // SWP_SHOWWINDOW
+}
+
+// corners rounds the video window's corners where it meets a rounded corner of
+// Lumen's window (Windows 11, not maximized or fullscreen; all four in the mini
+// player), so the picture never shows outside the frame.
+func (e *engine) corners(video uintptr, pos [5]int32) {
+	cs := e.clientSize()
+	style, _, _ := pGetWindowLongPtrW.Call(e.parent, ^uintptr(15)) // GWL_STYLE
+	zoomed, _, _ := pIsZoomed.Call(e.parent)
+	rounded := isWin11 && zoomed == 0 && style&0x00040000 != 0 // WS_THICKFRAME: not fullscreen
+	w, h := pos[2], pos[3]
+	var tl, tr, bl, br int32
+	if rounded {
+		l, t, r, b := pos[0] <= 0, pos[1] <= 0, pos[0]+w >= cs[0], pos[1]+h >= cs[1]
+		tl, tr, bl, br = b2i(t && l), b2i(t && r), b2i(b && l), b2i(b && r)
+	}
+	key := [7]int32{w, h, tl, tr, bl, br, int32(e.scale() * 100)}
+	if key == e.rgnKey {
+		return
+	}
+	e.rgnKey = key
+	if tl+tr+bl+br == 0 {
+		pSetWindowRgn.Call(video, 0, 1)
+		return
+	}
+	d := int32(e.scale()*16 + 2.5) // Windows 11 rounds windows with an 8 px radius
+	rgn, _, _ := pCreateRoundRgn.Call(0, 0, uintptr(w+1), uintptr(h+1), uintptr(d), uintptr(d))
+	square := func(on int32, x0, y0, x1, y1 int32) { // keep a corner square
+		if on == 0 {
+			sq, _, _ := pCreateRectRgn.Call(uintptr(x0), uintptr(y0), uintptr(x1), uintptr(y1))
+			pCombineRgn.Call(rgn, rgn, sq, 2) // RGN_OR
+			pDeleteObject.Call(sq)
+		}
+	}
+	square(tl, 0, 0, w/2+1, h/2+1)
+	square(tr, w/2, 0, w, h/2+1)
+	square(bl, 0, h/2, w/2+1, h)
+	square(br, w/2, h/2, w, h)
+	pSetWindowRgn.Call(video, rgn, 1) // the system owns the region from here
+}
+
+func b2i(b bool) int32 {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // follow re-applies the position when Lumen's window moves, resizes, activates or changes Z order.
 func (e *engine) follow(msg uintptr) {
 	switch msg {
 	case 0x0003, 0x0005, 0x0006, 0x0018, 0x0047: // WM_MOVE, WM_SIZE, WM_ACTIVATE, WM_SHOWWINDOW, WM_WINDOWPOSCHANGED
-		if e.video != 0 {
-			e.apply()
+		if e.video == 0 {
+			return
 		}
+		// The page reports the new layout a few frames later; until then keep the
+		// video's distance from each edge, so it doesn't sit at the old size.
+		if cs := e.clientSize(); cs[0] > 0 && cs[1] > 0 {
+			e.mu.Lock()
+			if old, p := e.client, e.want; p[4] == 1 && old[0] > 0 && cs != old {
+				r, b := old[0]-(p[0]+p[2]), old[1]-(p[1]+p[3])
+				e.want = [5]int32{p[0], p[1], cs[0] - p[0] - r, cs[1] - p[1] - b, 1}
+				e.client = cs
+			}
+			e.mu.Unlock()
+		}
+		e.apply()
 	}
 }
 
