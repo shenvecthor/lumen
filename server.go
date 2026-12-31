@@ -384,6 +384,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.Set("Content-Type", "text/vtt; charset=utf-8")
 		io.WriteString(w, m.tracks[n].VTT())
 	default:
+		// interface fonts (ui/fonts/*.woff2)
+		if name, ok := strings.CutPrefix(rest, "fonts/"); ok && filepath.Ext(name) == ".woff2" && !strings.ContainsAny(name, "/\\") {
+			if b, err := fs.ReadFile(uiFiles(), "ui/fonts/"+name); err == nil {
+				h.Set("Content-Type", "font/woff2")
+				h.Set("Cache-Control", "private, max-age=86400")
+				w.Write(b)
+				return
+			}
+		}
 		// other UI assets (app.js, app.css, …) embedded next to index.html
 		if ct, ok := map[string]string{".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}[filepath.Ext(rest)]; ok && !strings.Contains(rest, "/") {
 			if b, err := fs.ReadFile(uiFiles(), "ui/"+rest); err == nil {

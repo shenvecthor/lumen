@@ -19,7 +19,7 @@ ARM64 (Snapdragon / Surface) builds are on the [latest release page](https://git
 
 Made with ♥ by **Shane Sahadeo**
 
-<img src="docs/screenshots/aperture.png" alt="Lumen's Aperture start screen" width="860">
+<img src="docs/screenshots/start.png" alt="Lumen's dot-matrix start screen" width="860">
 
 </div>
 
@@ -65,7 +65,7 @@ All versions and SHA-256 checksums are on the [Releases page](https://github.com
 
 **New in 2.0:**
 
-- **Aperture start screen.** A camera iris breathes in a dark room with drifting light leaks. Drop a file and it swings wide open, revealing your video through it.
+- **A monochrome, dot-matrix design.** Pure black, hairlines, round white controls and one signal-red accent. The start screen is a circle of dots that lights up under your pointer and scatters as your video opens.
 - **Command palette** (Ctrl+K). Type to find and run any command, menu item or setting; type `12:30` to jump there or `1.5x` for speed.
 - **Links and streams** (Ctrl+U, or paste a link anywhere). Web video and audio, live HLS / DASH / RTSP / RTMP streams, and YouTube, Vimeo, Twitch and many more sites with the free yt-dlp helper.
 - **Mini player** (Ctrl+M). A small, borderless, always-on-top window in the corner; drag it anywhere and resize it from the edges.
@@ -162,10 +162,10 @@ All versions and SHA-256 checksums are on the [Releases page](https://github.com
 - **Media information** (Ctrl+I).
 
 ### Make it yours
-- **Themes:** Dark, Midnight (true black for OLED), Slate and Light.
-- **8 accent colours** or any custom colour; 5 interface fonts.
+- **Themes:** Black (true black, great on OLED), Charcoal, Graphite and Paper (light).
+- **10 accent colours** (signal red by default) or any custom colour; 6 interface fonts (Space Grotesk by default).
 - **Neon glow** around buttons, sliders and panels: Off (default), Soft or Neon (Shift+G).
-- **Start screen:** **Aperture** (default): a breathing camera iris with light leaks and film grain, pure CSS, that opens onto your video; **Simple** (nothing running in the background); a GPU-rendered **neon sign** with real bloom, a wet reflective floor, thousands of spark trails and light that follows your cursor, or a **light orb**. Animation can be Full, Calm or Still, and Calm is used automatically if Windows asks for reduced motion.
+- **Start screen:** **Dot matrix** (default): a circle of dots that ripples, lights up under your pointer, becomes a drop arrow when you drag files in and scatters as the video opens; **Aperture**: a breathing camera iris with light leaks and film grain, pure CSS, that opens onto your video; **Simple** (nothing running in the background); a GPU-rendered **neon sign** with real bloom, a wet reflective floor, thousands of spark trails and light that follows your cursor, or a **light orb**. Animation can be Full, Calm or Still, and Calm is used automatically if Windows asks for reduced motion.
 - **Control bar:** compact / normal / large, thin or thick seek bar, choose which buttons appear, total or remaining time, skip size.
 - **Mouse:** choose what click, double-click and the wheel do. Optional "seek by side": double-click the left or right third to skip, the middle for fullscreen.
 - **Touchpad:** pinch to zoom, two-finger move, two-finger swipe to seek; each can be switched off.
@@ -180,7 +180,7 @@ All versions and SHA-256 checksums are on the [Releases page](https://github.com
 | <img src="docs/screenshots/playing.png" alt="Playing with the info strip and chapter seek bar"><br>**Info strip and chapter seek bar** | <img src="docs/screenshots/palette.png" alt="Command palette"><br>**Command palette** (Ctrl+K) |
 | <img src="docs/screenshots/clip-export.png" alt="Clip export"><br>**Clip export** | <img src="docs/screenshots/resume.png" alt="Resume prompt"><br>**"Continue from…?"** |
 | <img src="docs/screenshots/settings-search.png" alt="Settings search"><br>**Settings search** | <img src="docs/screenshots/mini-player.png" alt="Mini player"><br>**Mini player** |
-| <img src="docs/screenshots/home.png" alt="Simple start screen"><br>**Simple start screen** (optional) | <img src="docs/screenshots/neon-start.png" alt="Neon start screen"><br>**Neon start screen** (optional, GPU-rendered) |
+| <img src="docs/screenshots/aperture.png" alt="Aperture start screen"><br>**Aperture start screen** (optional) | <img src="docs/screenshots/neon-start.png" alt="Neon start screen"><br>**Neon start screen** (optional, GPU-rendered) |
 | <img src="docs/screenshots/quick-menu.png" alt="Right-click quick menu"><br>**Right-click quick menu** | <img src="docs/screenshots/statistics.png" alt="Statistics"><br>**Statistics** (movable) |
 | <img src="docs/screenshots/adjust-video.png" alt="Video adjustments"><br>**Video adjustments** | <img src="docs/screenshots/adjust-audio.png" alt="Equalizer and audio"><br>**Equalizer, boost and normalization** |
 | <img src="docs/screenshots/subtitle-studio.png" alt="Subtitle studio"><br>**Subtitle studio with live preview** | <img src="docs/screenshots/about.png" alt="About Lumen"><br>**About** |
@@ -298,7 +298,7 @@ On Windows (PowerShell), set the variables with `$env:GOOS="windows"` and so on,
 | `aspect.go` | Window-shape maths (aspect lock, fit, video size presets) |
 | `instance_windows.go` | Single-window handoff |
 | `main_other.go` | Development harness for non-Windows systems |
-| `ui/` | The interface: `index.html`, `app.css`, `app.js`, `mkv.js` (in-page MKV reader for dropped files), `neon-gl.js` (WebGL2 start screen) |
+| `ui/` | The interface: `index.html`, `app.css`, `app.js`, `mkv.js` (in-page MKV reader for dropped files), `neon-gl.js` (WebGL2 start screen), `fonts/` (bundled WOFF2 fonts and their licenses) |
 | `winres/` | Icon, version information and manifest |
 | `third_party/go-webview2` | Vendored WebView2 bindings with a small extension |
 
@@ -309,6 +309,7 @@ On Windows (PowerShell), set the variables with `$env:GOOS="windows"` and so on,
 - **Playback:** the Edge WebView2 media engine for common formats, so decoding uses the same hardware acceleration as Windows itself. For everything else, libmpv draws into its own borderless window kept directly *behind* Lumen's window; the page turns transparent over the picture, so every control, menu and panel works unchanged on top. A second, hidden libmpv instance decodes single frames on the CPU (its software renderer) for seek-bar previews, thumbnail sheets, ambient light and the zoom minimap.
 - **Subtitles:** read from the file by a small Matroska/EBML parser that skips video and audio data and reads only subtitle blocks and chapters. Lumen draws subtitles itself so they can sit inside the picture.
 - **Audio:** a Web Audio graph (10 biquad filters, compressor for normalization, gain, stereo panner, analyser) that's only built when an audio feature or the visualizer needs it.
+- **Dot matrix start screen:** a few hundred dots drawn on a canvas at up to 30 frames a second, only while the start screen is visible; with animation set to Still it draws a single frame.
 - **Aperture start screen:** an SVG iris whose eight blades are moved by registered CSS custom properties (breathing, hover, drop and open are just transitions), light leaks as composited gradients, and a pre-rendered grain tile; the reveal is a growing radial mask. Nothing runs while a video plays.
 - **Mini player:** the main window loses its caption and draws edge to edge (a `WM_NCCALCSIZE` hook), stays on top, and is moved or resized by handing the press inside the page to Windows (`WM_NCLBUTTONDOWN`).
 - **Neon start screen:** a WebGL2 renderer with HDR bloom, instanced GPU sparks and ACES tone mapping. It steps its quality down automatically, falls back to CSS on slow or software-only graphics, and stops completely while a video plays.
@@ -324,6 +325,7 @@ Lumen is designed and published by **Shane Sahadeo**.
 
 - [go-webview2](https://github.com/jchv/go-webview2) by John Chadwick and contributors (MIT).
 - [mpv](https://mpv.io) (libmpv, built LGPL-2.1-or-later) and [FFmpeg](https://ffmpeg.org) (LGPL build) power the extended engine, with libass, libplacebo, dav1d and others; the full list and licenses ship in `engine\THIRD-PARTY-NOTICES.txt` and `engine\licenses`.
+- Interface fonts, all under the SIL Open Font License 1.1: [Doto](https://github.com/oliverlalan/Doto) (dot-matrix display face), [Space Grotesk](https://github.com/floriankarsten/space-grotesk) and [Space Mono](https://github.com/googlefonts/spacemono). Subset copies and the license text are in `ui/fonts`.
 - Several navigation and playback features are inspired by [MPC-HC](https://github.com/clsid2/mpc-hc), the classic Windows player.
 
 Lumen itself is released under the [MIT License](LICENSE). The extended engine's libraries keep their own licenses (LGPL-2.1-or-later and permissive licenses); they are separate DLLs you can replace with your own builds.

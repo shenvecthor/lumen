@@ -471,12 +471,13 @@ const VIDEO_PRESETS = {
   bright: ["Brighten dark scenes", { brightness: 124, contrast: 92, saturation: 105, hue: 0, sepia: 0 }],
 };
 const ACCENTS = {
+  red: ["Signal red", "#e8202a", "#b5141c"], white: ["White", "#f4f4f4", "#bdbdbd"],
   amber: ["Amber", "#ffb547", "#ff7a59"], ocean: ["Ocean", "#62c8ff", "#4f7dff"], mint: ["Mint", "#62e3a3", "#1fb487"],
   rose: ["Rose", "#ff93b4", "#ff5c8a"], violet: ["Violet", "#b9a0ff", "#7c5cff"], lime: ["Lime", "#d6f25c", "#8fcf2e"],
   crimson: ["Crimson", "#ff6b6b", "#d93a4a"], mono: ["Silver", "#e6e8ec", "#9aa1ad"],
 };
-const THEMES = { dark: ["Dark", "#0d0e11", "#1c1f26", "#eceef2"], midnight: ["Midnight (OLED)", "#000000", "#121216", "#eceef2"],
-                 slate: ["Slate", "#1d2027", "#2d323b", "#eef0f4"], light: ["Light", "#eceef2", "#ffffff", "#16181d"] };
+const THEMES = { dark: ["Black", "#000000", "#141414", "#ffffff"], midnight: ["Charcoal", "#0c0c0d", "#1b1b1d", "#f4f4f4"],
+                 slate: ["Graphite", "#161718", "#242527", "#f2f2f2"], light: ["Paper", "#efeeea", "#ffffff", "#0b0b0b"] };
 const FONTS = {
   sans: ["Segoe UI", `"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif`],
   bahn: ["Bahnschrift (condensed)", `Bahnschrift,"Segoe UI",sans-serif`],
@@ -487,17 +488,18 @@ const FONTS = {
   comic: ["Comic", `"Comic Sans MS","Comic Neue",cursive`],
   impact: ["Impact (meme)", `Impact,"Arial Black",sans-serif`],
 };
-const UI_FONTS = { segoe: ["Segoe UI", `"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif`], bahn: ["Bahnschrift", `Bahnschrift,"Segoe UI",sans-serif`],
+const UI_FONTS = { grotesk: ["Space Grotesk", `"Space Grotesk","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif`],
+  segoe: ["Segoe UI", `"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif`], bahn: ["Bahnschrift", `Bahnschrift,"Segoe UI",sans-serif`],
   mono: ["Cascadia Mono", `"Cascadia Mono",Consolas,monospace`], verdana: ["Verdana", `Verdana,"Segoe UI",sans-serif`], georgia: ["Georgia", `Georgia,Cambria,serif`] };
 const SUB_LANGS = [["auto","Track marked as default"],["en","English"],["es","Spanish"],["fr","French"],["pt","Portuguese"],["de","German"],["it","Italian"],["nl","Dutch"],["hi","Hindi"],["zh","Chinese"],["ja","Japanese"],["ko","Korean"],["ar","Arabic"],["ru","Russian"]];
 
 const DEFAULTS = {
-  v: 4,
+  v: 5,
   rememberVolume: true, resume: "ask", autoNext: true, defaultSpeed: 1, preservePitch: true,
   speedStepMode: "preset", afterPlayback: "nothing", keepRecent: false, minimalView: false, engine: "auto",
   lockAspect: true, fitOnOpen: false, singleInstance: true, explorerOpen: "play",
-  theme: "dark", accent: "amber", accentCustom: "#ffb547", showTitle: true,
-  glow: "off", landingFx: "full", landingStyle: "aperture", neonColors: "accent", uiFont: "segoe", gpuFx: true, fxQuality: "auto", showInfo: true,
+  theme: "dark", accent: "red", accentCustom: "#e8202a", showTitle: true,
+  glow: "off", landingFx: "full", landingStyle: "matrix", neonColors: "accent", uiFont: "grotesk", gpuFx: true, fxQuality: "auto", showInfo: true,
   hdr: { tone: "auto", dynamic: true, output: true },
   gestures: { pinch: true, pan: true, swipeSeek: true, maxZoom: 400 },
   ambient: false, ambientStrength: 70, vizStyle: "bars", seekPreview: true,
@@ -559,7 +561,8 @@ function applyAppearance(){
   const neon = settings.landingStyle === "neon", ls = settings.landingStyle;
   document.body.classList.toggle("land-neon", neon); document.body.classList.toggle("land-orb", ls === "orb");
   document.body.classList.toggle("land-aperture", ls === "aperture");
-  document.body.classList.toggle("land-simple", ls === "simple" || !["neon", "orb", "aperture"].includes(ls));
+  document.body.classList.toggle("land-matrix", ls === "matrix");
+  document.body.classList.toggle("land-simple", ls === "simple" || !["neon", "orb", "aperture", "matrix"].includes(ls));
   document.body.classList.toggle("min-view", settings.minimalView);
   document.body.classList.toggle("neon-rainbow", neon && settings.neonColors === "rainbow");
   const [n1, n2, n3] = settings.neonColors === "synthwave" ? ["#ff2bd6", "#7b3cff", "#19e6ff"] : [a, b, hueShift(a, -55)];
@@ -1909,9 +1912,9 @@ const SETTINGS_UI = {
     ["glow", "seg", "Neon glow", "Light-up effect around buttons, sliders, panels and the seek bar", [["off","Off"],["soft","Soft"],["neon","Neon"]]],
     ["uiFont", "select", "Interface font", "", Object.entries(UI_FONTS).map(([k, [l]]) => [k, l])],
     ["Start screen"],
-    ["landingStyle", "seg", "Style", "Aperture: a lens iris that opens onto your video. Simple is the lightest.", [["aperture","Aperture"],["simple","Simple"],["neon","Neon sign"],["orb","Light orb"]]],
+    ["landingStyle", "seg", "Style", "Dot matrix: a glyph of dots that reacts to your pointer. Simple is the lightest.", [["matrix","Dot matrix"],["aperture","Aperture"],["simple","Simple"],["neon","Neon sign"],["orb","Light orb"]]],
     ["neonColors", "seg", "Neon colours", "For the neon sign", [["accent","Accent"],["synthwave","Synthwave"],["rainbow","Colour cycle"]]],
-    ["landingFx", "seg", "Animation", "Breathing iris and light leaks, or the neon sign's tubes, grid and sparks", [["full","Full"],["calm","Calm"],["off","Still"]]],
+    ["landingFx", "seg", "Animation", "The glyph's slow ripple, the breathing iris, or the neon sign's tubes, grid and sparks", [["full","Full"],["calm","Calm"],["off","Still"]]],
     ["gpuFx", "toggle", "GPU effects", "Real bloom, a wet reflective floor, thousands of spark trails and light that follows your cursor (Full animation, neon sign)"],
     ["fxQuality", "seg", "Effects quality", "Auto lowers detail if your graphics can't keep up", [["auto","Auto"],["high","High"],["balanced","Balanced"],["low","Low"]]],
     ["Video"],
@@ -2379,6 +2382,7 @@ window.addEventListener("pagehide", flushState);
         if (!old.v || old.v < 2) { old.landingStyle = "simple"; old.v = 2; }                                                           // 1.6: lighter start screen
         if (old.v < 3) { old.glow = "off"; old.v = 3; }                                                                                  // 1.6.1: neon glow off by default
         if (old.v < 4) { old.landingStyle = "aperture"; old.resume = old.resume === true ? "always" : "ask"; old.v = 4; }                  // 2.0: Aperture, resume prompt
+        if (old.v < 5) { Object.assign(old, { landingStyle: "matrix", accent: "red", uiFont: "grotesk", theme: old.theme === "midnight" ? "dark" : old.theme, v: 5 }); }   // 2.0: dot-matrix design
         settings = merge(DEFAULTS, old);
       }
       if (settings.rememberVolume && typeof st.volume === "number") { saved.volume = st.volume; saved.muted = !!st.muted; }
@@ -2901,7 +2905,7 @@ function buildMote(){
 function placeHorizon(){
   const sign = $("sign"), hero = sign.parentElement;
   $("empty").style.setProperty("--hz", hero.offsetTop + sign.offsetTop + sign.offsetHeight + 10 + "px");
-  const ir = $("iris"); if (ir && ir.offsetWidth) $("empty").style.setProperty("--irisY", hero.offsetTop + sign.offsetTop + ir.offsetTop + ir.offsetHeight / 2 + "px");
+  const ir = [$("glyph"), $("iris")].find(x => x && x.offsetWidth); if (ir) $("empty").style.setProperty("--irisY", hero.offsetTop + sign.offsetTop + ir.offsetTop + ir.offsetHeight / 2 + "px");
 }
 new ResizeObserver(placeHorizon).observe($("empty"));
 /* ---- GPU neon sign ---- */
@@ -2948,8 +2952,57 @@ document.fonts?.ready.then(() => { if (NeonGL.running) NeonGL.relayout(glLayout(
 $("emblem").addEventListener("pointerenter", () => NeonGL.hover(true));
 $("emblem").addEventListener("pointerleave", () => NeonGL.hover(false));
 
+/* ---- dot-matrix glyph (start screen) ---- */
+const Glyph = (() => {
+  const cv = $("glyphCanvas"), btn = $("glyph"), N = 25, C = (N - 1) / 2;
+  const dots = [];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = x - C, dy = y - C, r = Math.hypot(dx, dy); if (r <= C + .3) dots.push({ dx, dy, r }); }
+  const inPlay = (dx, dy) => dx >= -3.5 && dx <= 6.5 && Math.abs(dy) <= 6.2 * (6.5 - dx) / 10 + .01;
+  const inDrop = (dx, dy) => (Math.abs(dx) <= 1 && dy >= -6 && dy <= 1) || (dy >= 0 && dy <= 5 && Math.abs(dx) <= 5 - dy);
+  let raf = 0, last = 0, on = false, hover = 0, hoverTo = 0, mx = -99, my = -99, burst = 0, burstT = 0;
+  function frame(t){
+    raf = on ? requestAnimationFrame(frame) : 0;
+    if (on && t - last < 33) return; last = t;
+    const S = btn.clientWidth; if (!S) return;
+    const dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(S * dpr);
+    if (cv.width !== W) { cv.width = cv.height = W; }
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, S, S);
+    const still = landingFxLevel() === "off" || reducedMotion(), calm = landingFxLevel() === "calm";
+    hover += (hoverTo - hover) * .18;
+    const opening = $("empty").classList.contains("opening");
+    if (opening && !burstT) burstT = t; if (!opening) burstT = 0;
+    burst = burstT ? Math.min(1, (t - burstT) / 650) : 0;
+    const drop = document.body.classList.contains("dragging"), step = S / N, rd = step * .3;
+    g.fillStyle = "#fff";
+    for (const d of dots) {
+      let b = .13 + (still ? 0 : .07 * Math.sin(t / (calm ? 2600 : 1500) - d.r * .55));
+      if (drop ? inDrop(d.dx, d.dy) : inPlay(d.dx, d.dy)) b = Math.max(b, .5 + .5 * Math.max(hover, drop ? 1 : 0));
+      let px = (d.dx + C + .5) * step, py = (d.dy + C + .5) * step;
+      if (hover > .01) { const dist = Math.hypot(px - mx, py - my) / step; if (dist < 4.5) b += hover * .4 * (1 - dist / 4.5); }
+      let a = Math.min(1, b);
+      if (burst) { const k = burst * burst; px += d.dx * step * k * 1.6; py += d.dy * step * k * 1.6; a *= 1 - burst; }
+      g.globalAlpha = a; g.beginPath(); g.arc(px, py, rd * (.78 + .32 * Math.min(1, b)), 0, 6.2832); g.fill();
+    }
+    g.globalAlpha = 1;
+    if (still && !hover && !burst && !drop) { on = false; }      // nothing moves: one frame is enough
+  }
+  btn.addEventListener("pointermove", e => { const r = btn.getBoundingClientRect(); mx = e.clientX - r.left; my = e.clientY - r.top; hoverTo = 1; start(); });
+  btn.addEventListener("pointerleave", () => { hoverTo = 0; mx = my = -99; });
+  btn.onclick = async () => {
+    btn.classList.add("peek");
+    const items = await host.dialog("files") || [];
+    btn.classList.remove("peek");
+    if (items.length) { if (items.some(i => i.kind !== "sub")) clearAll(); add(items, true); }
+  };
+  function start(){ if (!on) { on = true; if (!raf) raf = requestAnimationFrame(frame); } }
+  function stop(){ on = false; }
+  window.addEventListener("dragenter", () => { if (document.body.classList.contains("land-matrix")) start(); });
+  return { start, stop };
+})();
+
 function landingLoop(){
   placeHorizon();
+  if (settings.landingStyle === "matrix" && !$("empty").classList.contains("hidden") && !document.hidden) Glyph.start(); else Glyph.stop();
   cancelAnimationFrame(landRaf);
   const c = $("motes"), visible = !$("empty").classList.contains("hidden") && !document.hidden;
   if (glWanted() && startGL()) {
@@ -2957,7 +3010,7 @@ function landingLoop(){
     c.getContext("2d").clearRect(0, 0, c.width, c.height); return;
   }
   stopGL();                                         // hidden, Calm/Still, orb style or no WebGL2 → CSS version, GPU memory freed
-  if (!visible || landingFxLevel() !== "full" || settings.landingStyle === "simple" || settings.landingStyle === "aperture") { c.getContext("2d").clearRect(0, 0, c.width, c.height); return; }
+  if (!visible || landingFxLevel() !== "full" || ["simple", "aperture", "matrix"].includes(settings.landingStyle)) { c.getContext("2d").clearRect(0, 0, c.width, c.height); return; }
   buildMote();
   if (!motes.length) motes = Array.from({ length: 46 }, () => ({ x: Math.random(), y: Math.random(), r: 2 + Math.random() * 5, s: .00025 + Math.random() * .0007, p: Math.random() * 6.28, w: .3 + Math.random() * .7 }));
   const frame = t => {
@@ -3031,7 +3084,7 @@ function hideLanding(){
     e.classList.remove("opening", "reveal"); e.classList.add("hidden"); landingLoop(); return;
   }
   if (e.classList.contains("hidden") || e.classList.contains("opening")) return;
-  if (settings.landingStyle !== "aperture" || landingFxLevel() === "off" || reducedMotion()) { e.classList.add("hidden"); landingLoop(); return; }
+  if (!["aperture", "matrix"].includes(settings.landingStyle) || landingFxLevel() === "off" || reducedMotion()) { e.classList.add("hidden"); landingLoop(); return; }
   e.classList.add("opening");
   const t0 = performance.now();
   const go = () => {
@@ -3040,7 +3093,7 @@ function hideLanding(){
     const wait = (engine === "mpv" && !go.held ? 260 : 0) + 320 - (performance.now() - t0);   // blades first; the engine's first frame lands a moment after "ready"
     go.held = true;
     if (wait > 0) { revealT = setTimeout(go, wait); return; }
-    const ir = $("iris").getBoundingClientRect(), r = e.getBoundingClientRect();
+    const ir = $(settings.landingStyle === "matrix" ? "glyph" : "iris").getBoundingClientRect(), r = e.getBoundingClientRect();
     if (!r.width || !ir.width) return finishReveal();
     const cx = ir.left + ir.width / 2 - r.left, cy = ir.top + ir.height / 2 - r.top;
     e.style.setProperty("--rx", cx + "px"); e.style.setProperty("--ry", cy + "px");

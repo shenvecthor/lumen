@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="app.css">
 <style id="dynStyle"></style>
 </head>
-<body class="land-aperture">
+<body class="land-matrix">
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></symbol>
@@ -80,6 +80,7 @@
       </div>
       <div class="aurora" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
       <canvas id="motes"></canvas>
+      <div class="dscene" aria-hidden="true"><i class="dgrid"></i><i class="halo"></i></div>
       <div class="ascene" aria-hidden="true"><i class="glow1"></i><i class="glow2"></i><i class="vig"></i></div>
       <div class="spot" aria-hidden="true"></div>
       <div class="hero">
@@ -108,6 +109,7 @@
             </svg>
           </button>
           <button class="smark" id="smark" title="Open file" aria-label="Open file"><svg><use href="#i-play"/></svg></button>
+          <button class="glyph" id="glyph" title="Open file" aria-label="Open file"><canvas id="glyphCanvas"></canvas><i class="rec"></i></button>
           <button class="iris" id="iris" title="Open file" aria-label="Open file"><svg viewBox="-112 -112 224 224" aria-hidden="true" id="irisSvg"></svg></button>
           <button class="orb" id="orb" title="Open file">
             <span class="halo"></span><span class="ring"></span><span class="ring"></span><span class="ring"></span>
@@ -115,7 +117,7 @@
           </button>
           <h1 class="word" aria-label="Lumen"><span>L</span><span>u</span><span>m</span><span>e</span><span>n</span></h1>
         </div>
-        <p class="tag">Light up your movies &amp; music</p>
+        <p class="tag"><i class="dot"></i>Light up your movies &amp; music</p>
         <div class="btns">
           <button class="btn" id="emptyOpen"><svg><use href="#i-file"/></svg>Open file</button>
           <button class="btn ghost" id="emptyFolder"><svg><use href="#i-folder"/></svg>Open folder</button>

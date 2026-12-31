@@ -2,9 +2,12 @@
 
 All notable changes to Lumen. Downloads for each version are on the [Releases page](../../releases).
 
-## 2.0.0 — the Aperture release
+## 2.0.0 — the Dot release
 
-- **New start screen: Aperture.** A camera iris breathes in a dark room with drifting light leaks and film grain. It opens as you hover or drag a file over it, and when a file starts it swings wide open and the picture appears through it. Simple, Neon sign and Light orb are still in Settings → Appearance.
+- **A new look for the whole app.** Monochrome and flat: pure black, hairline outlines, round white controls and one signal-red accent for the things that matter (the playhead, HDR, errors, search matches). Headings and the wordmark use a dot-matrix display face, labels and numbers a monospace, everything else Space Grotesk. Fonts are bundled, so it looks the same on every PC. Themes are now Black, Charcoal, Graphite and Paper (light).
+- **New start screen: Dot matrix.** A circle of dots with a play symbol slowly ripples; it lights up under your pointer, turns into a drop arrow when you drag files in, and scatters outward as your video opens.
+- **Aperture start screen:** a camera iris that opens onto your video, also new. Simple, Neon sign and Light orb are still in Settings → Appearance.
+- **Control bar:** a white play button, a dotted seek track with a red playhead, monospace time and pill-shaped chips.
 - **Command palette** (Ctrl+K): type to find and run any command, menu item or setting. Type a time (`12:30`) to jump there, `1.5x` to change speed, or paste a link to play it. Recently used commands come first.
 - **Links and streams** (Ctrl+U, or just paste a link anywhere): video and audio files on the web, live streams (HLS, DASH, RTSP, RTMP) and, with the free yt-dlp helper that Lumen downloads when you ask, pages on YouTube, Vimeo, Twitch and many other sites. Live streams show a LIVE badge; a buffering ring shows progress.
 - **Mini player** (Ctrl+M, or the new button at the top right): a small, borderless, always-on-top window in the corner of the screen. Drag it anywhere, resize it from the edges; double-click or Esc to go back.
@@ -17,6 +20,7 @@ All notable changes to Lumen. Downloads for each version are on the [Releases pa
 - **Settings search:** type in Settings to find any option across all tabs and change it right in the results.
 - With Recent files turned on, the start screen offers to continue your last three files.
 - Fixed: with the extended engine, clicking the picture didn't pause and double-clicking didn't go fullscreen.
+- Settings from 1.x move to the new look (red accent, Space Grotesk, Dot matrix start screen); your theme choice is kept, and Midnight becomes the new pure-black theme.
 - The engine (build 2) adds network streaming, LGPL encoders and ffmpeg.exe for clip export, and Lua for the yt-dlp hook. Still LGPL, still built from source in this repository.
 
 ## 1.7.0 — plays practically anything
