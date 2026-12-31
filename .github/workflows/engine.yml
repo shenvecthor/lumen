@@ -61,7 +61,7 @@ jobs:
           path: prefix
           key: engine-${{ matrix.arch }}-${{ env.MPV_VERSION }}-${{ env.FFMPEG_VERSION }}-${{ env.ENGINE_REV }}
 
-      - name: FFmpeg (LGPL: decoders, hardware decoding, network, clip encoders and the ffmpeg tool)
+      - name: "FFmpeg (LGPL: decoders, hardware decoding, network, clip encoders and the ffmpeg tool)"
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           set -eo pipefail
