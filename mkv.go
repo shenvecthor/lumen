@@ -186,8 +186,58 @@ type mkvFile struct {
 }
 
 type trackCodec struct {
-	Type  uint64 // 1 video, 2 audio, 0x11 subtitles
-	Codec string
+	Type     uint64 // 1 video, 2 audio, 0x11 subtitles
+	Codec    string
+	Transfer uint64 // video colour transfer: 16 = PQ (HDR10), 18 = HLG
+	DV       bool   // Dolby Vision configuration present
+	Channels uint64 // audio channels
+	FrameDur uint64 // default frame duration, ns
+}
+
+// trackDetails reads the Video (colour), Audio (channels) and BlockAdditionMapping
+// (Dolby Vision) parts of a TrackEntry that matter for HDR and the info strip.
+func trackDetails(r *ebmlReader, id uint64, end int64, tc *trackCodec) {
+	readUint := func(n int64) uint64 {
+		b, err := r.read(n)
+		if err != nil {
+			return 0
+		}
+		return beUint(b)
+	}
+	switch id {
+	case 0x23E383: // DefaultDuration
+		tc.FrameDur = readUint(end - r.pos)
+		return
+	}
+	for r.pos < end {
+		cid, csz, _, err := r.header()
+		if err != nil {
+			return
+		}
+		cnext := r.pos + csz
+		switch {
+		case id == 0xE0 && cid == 0x55B0: // Video > Colour
+			for r.pos < cnext {
+				gid, gsz, _, err := r.header()
+				if err != nil {
+					return
+				}
+				gnext := r.pos + gsz
+				if gid == 0x55BA { // TransferCharacteristics
+					tc.Transfer = readUint(gsz)
+				}
+				r.pos = gnext
+			}
+		case id == 0xE1 && cid == 0x9F: // Audio > Channels
+			tc.Channels = readUint(csz)
+		case id == 0x41E4 && cid == 0x41E7: // BlockAdditionMapping > BlockAddIDType
+			switch readUint(csz) {
+			case 0x64766343, 0x64767643, 0x64767743: // 'dvcC', 'dvvC', 'dvwC'
+				tc.DV = true
+			}
+		}
+		r.pos = cnext
+	}
 }
 
 func (m *mkvFile) parseSeekHead(r *ebmlReader, end, segStart int64) {
@@ -298,6 +348,7 @@ func (m *mkvFile) parseTracks(r *ebmlReader, end int64) error {
 		if id == idTrackEntry {
 			t := &SubTrack{compAlgo: -1, Default: true} // FlagDefault defaults to 1 when absent
 			var ttype uint64
+			var tc trackCodec
 			for r.pos < next {
 				cid, csz, _, err := r.header()
 				if err != nil {
@@ -343,10 +394,13 @@ func (m *mkvFile) parseTracks(r *ebmlReader, end int64) error {
 					if err := m.parseEncodings(r, cnext, t); err != nil {
 						return err
 					}
+				case 0xE0, 0xE1, 0x41E4, 0x23E383:
+					trackDetails(r, cid, cnext, &tc)
 				}
 				r.pos = cnext
 			}
-			m.codecs = append(m.codecs, trackCodec{ttype, t.Codec})
+			tc.Type, tc.Codec = ttype, t.Codec
+			m.codecs = append(m.codecs, tc)
 			if ttype == 0x11 && supportedSubCodec(t.Codec) && !t.crypt {
 				if t.Lang == "" {
 					t.Lang = "eng" // Matroska default

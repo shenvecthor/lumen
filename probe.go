@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/binary"
+	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -14,8 +16,70 @@ import (
 // an MKV whose AC-3 audio would be silent) goes to the bundled libmpv engine.
 
 type Probe struct {
-	Engine string `json:"engine"`        // "web" or "mpv"
-	Why    string `json:"why,omitempty"` // human-readable reason when "mpv"
+	Engine string  `json:"engine"`          // "web" or "mpv"
+	Why    string  `json:"why,omitempty"`   // human-readable reason when "mpv"
+	Soft   bool    `json:"soft,omitempty"`  // the engine is better, but the built-in player can play it too
+	Video  string  `json:"video,omitempty"` // short codec names for the info strip: "HEVC", "AV1" …
+	Audio  string  `json:"audio,omitempty"` // "E-AC-3 5.1"
+	HDR    string  `json:"hdr,omitempty"`   // "HDR10", "HLG", "Dolby Vision"
+	FPS    float64 `json:"fps,omitempty"`
+}
+
+var shortCodec = map[string]string{
+	"v:avc": "H.264", "v:hevc": "HEVC", "v:vp8": "VP8", "v:vp9": "VP9", "v:av1": "AV1", "v:mpeg4": "MPEG-4", "v:mpeg2": "MPEG-2",
+	"a:aac": "AAC", "a:opus": "Opus", "a:vorbis": "Vorbis", "a:flac": "FLAC", "a:mp3": "MP3", "a:ac3": "AC-3", "a:eac3": "E-AC-3",
+	"a:dts": "DTS", "a:truehd": "TrueHD", "a:alac": "ALAC", "a:pcm": "PCM",
+}
+
+func channelLabel(n uint64) string {
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "mono"
+	case 2:
+		return "stereo"
+	case 6:
+		return "5.1"
+	case 8:
+		return "7.1"
+	}
+	return fmt.Sprintf("%dch", n)
+}
+
+func hdrLabel(transfer uint64, dv bool) string {
+	switch {
+	case dv:
+		return "Dolby Vision"
+	case transfer == 16:
+		return "HDR10"
+	case transfer == 18:
+		return "HLG"
+	}
+	return ""
+}
+
+// details fills the info-strip fields from the first video and audio track.
+func (p *Probe) details(cs []string, tracks []trackCodec) {
+	for i, c := range cs {
+		if p.Video == "" && c[0] == 'v' {
+			p.Video = shortCodec[c]
+			if i < len(tracks) {
+				p.HDR = hdrLabel(tracks[i].Transfer, tracks[i].DV)
+				if d := tracks[i].FrameDur; d > 0 {
+					p.FPS = math.Round(1e9/float64(d)*1000) / 1000
+				}
+			}
+		}
+		if p.Audio == "" && c[0] == 'a' {
+			p.Audio = shortCodec[c]
+			if i < len(tracks) {
+				if ch := channelLabel(tracks[i].Channels); ch != "" && p.Audio != "" {
+					p.Audio += " " + ch
+				}
+			}
+		}
+	}
 }
 
 // Containers WebView2 can't open at all.
@@ -38,19 +102,31 @@ var webExt = []string{".mp4", ".m4v", ".webm", ".mkv", ".mov", ".ogv", ".3gp", "
 func probeFile(path string) Probe {
 	ext := strings.ToLower(filepath.Ext(path))
 	if name, ok := mpvOnlyExt[ext]; ok {
-		return Probe{"mpv", name + " file"}
+		return Probe{Engine: "mpv", Why: name + " file"}
 	}
+	var p Probe
 	switch ext {
 	case ".mkv", ".mka", ".webm":
 		m, err := parseMKV(path, false)
 		if err != nil {
-			return Probe{"mpv", "unusual Matroska file"}
+			return Probe{Engine: "mpv", Why: "unusual Matroska file"}
 		}
-		return probeCodecs(mkvCodecNames(m.codecs))
+		cs := mkvCodecNames(m.codecs)
+		p = probeCodecs(cs)
+		p.details(cs, m.codecs)
 	case ".mp4", ".m4v", ".mov", ".m4a", ".3gp", ".m4b", ".qt":
-		return probeCodecs(mp4Codecs(path))
+		cs, tracks := mp4Tracks(path)
+		p = probeCodecs(cs)
+		p.details(cs, tracks)
+	default:
+		return Probe{Engine: "web"}
 	}
-	return Probe{Engine: "web"}
+	// HDR plays far better through the engine (tone mapping on ordinary screens,
+	// real HDR on HDR screens); the built-in player remains a fallback.
+	if p.Engine == "web" && p.HDR != "" {
+		p.Engine, p.Why, p.Soft = "mpv", p.HDR+" video", true
+	}
+	return p
 }
 
 // codec labels: "v:avc", "a:ac3", "s:pgs" …
@@ -137,7 +213,7 @@ func probeCodecs(cs []string) Probe {
 				kind := map[byte]string{'v': "video", 'a': "audio", 's': "subtitles"}[c[0]]
 				why = strings.ToUpper(c[2:]) + " " + kind
 			}
-			return Probe{"mpv", why}
+			return Probe{Engine: "mpv", Why: why}
 		}
 	}
 	return Probe{Engine: "web"}
@@ -145,14 +221,19 @@ func probeCodecs(cs []string) Probe {
 
 // mp4Codecs returns the first sample-entry type of every track in an MP4/MOV
 // file (moov > trak > mdia > minf > stbl > stsd), mapped to codec labels.
-func mp4Codecs(path string) []string {
+func mp4Codecs(path string) []string { cs, _ := mp4Tracks(path); return cs }
+
+// mp4Tracks also reads each video sample entry's colour ('colr' nclx) and
+// Dolby Vision ('dvcC'/'dvvC') boxes, and each audio entry's channel count.
+func mp4Tracks(path string) ([]string, []trackCodec) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	defer f.Close()
 	st, _ := f.Stat()
 	var out []string
+	var tracks []trackCodec
 	var walk func(start, end int64, depth int)
 	walk = func(start, end int64, depth int) {
 		pos := start
@@ -182,14 +263,54 @@ func mp4Codecs(path string) []string {
 			case "stsd":
 				b := make([]byte, 16)
 				if _, err := f.ReadAt(b, pos+hl); err == nil || err == io.EOF {
-					out = append(out, mp4Label(string(b[12:16])))
+					label := mp4Label(string(b[12:16]))
+					out = append(out, label)
+					entry, esize := pos+hl+8, int64(binary.BigEndian.Uint32(b[8:12]))
+					tracks = append(tracks, mp4Entry(f, label, entry, min(entry+esize, pos+size)))
 				}
 			}
 			pos += size
 		}
 	}
 	walk(0, st.Size(), 0)
-	return out
+	return out, tracks
+}
+
+// mp4Entry reads what matters from one sample entry: for video the boxes after
+// the 78-byte VisualSampleEntry fields, for audio the channel count.
+func mp4Entry(f *os.File, label string, entry, end int64) trackCodec {
+	tc := trackCodec{}
+	switch label[0] {
+	case 'a':
+		b := make([]byte, 2)
+		if _, err := f.ReadAt(b, entry+8+16); err == nil { // AudioSampleEntry: 8 reserved+index, 8 reserved, then channelcount
+			tc.Channels = uint64(binary.BigEndian.Uint16(b))
+		}
+		return tc
+	case 'v':
+	default:
+		return tc
+	}
+	hdr := make([]byte, 19)
+	for pos := entry + 8 + 78; pos+8 <= end; {
+		if _, err := f.ReadAt(hdr[:8], pos); err != nil {
+			break
+		}
+		size := int64(binary.BigEndian.Uint32(hdr[:4]))
+		if size < 8 || pos+size > end {
+			break
+		}
+		switch string(hdr[4:8]) {
+		case "colr":
+			if _, err := f.ReadAt(hdr, pos); err == nil && string(hdr[8:12]) == "nclx" {
+				tc.Transfer = uint64(binary.BigEndian.Uint16(hdr[14:16]))
+			}
+		case "dvcC", "dvvC", "dvwC":
+			tc.DV = true
+		}
+		pos += size
+	}
+	return tc
 }
 
 func mp4Label(fourcc string) string {

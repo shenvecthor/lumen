@@ -2,6 +2,23 @@
 
 All notable changes to Lumen. Downloads for each version are on the [Releases page](../../releases).
 
+## 2.0.0 — the Aperture release
+
+- **New start screen: Aperture.** A camera iris breathes in a dark room with drifting light leaks and film grain. It opens as you hover or drag a file over it, and when a file starts it swings wide open and the picture appears through it. Simple, Neon sign and Light orb are still in Settings → Appearance.
+- **Command palette** (Ctrl+K): type to find and run any command, menu item or setting. Type a time (`12:30`) to jump there, `1.5x` to change speed, or paste a link to play it. Recently used commands come first.
+- **Links and streams** (Ctrl+U, or just paste a link anywhere): video and audio files on the web, live streams (HLS, DASH, RTSP, RTMP) and, with the free yt-dlp helper that Lumen downloads when you ask, pages on YouTube, Vimeo, Twitch and many other sites. Live streams show a LIVE badge; a buffering ring shows progress.
+- **Mini player** (Ctrl+M, or the new button at the top right): a small, borderless, always-on-top window in the corner of the screen. Drag it anywhere, resize it from the edges; double-click or Esc to go back.
+- **Clip export** (Tools → Export clip, Ctrl+Shift+E): save part of a file, from your A–B loop or any range. Original quality in seconds, MP4 (H.264, hardware-encoded where available), animated GIF, or audio only. Clips go to Videos › Lumen clips.
+- **HDR:** HDR10, HLG and Dolby Vision videos are played by the extended engine, tone-mapped for ordinary screens and shown as real HDR when Windows HDR is on. Choose the tone mapping and scene-by-scene brightness in Settings → General → HDR.
+- **Info strip under the title:** resolution, HDR, video codec and frame rate, audio codec and channels, the engine and the current chapter.
+- **Seek bar split into chapters,** with the chapter under the pointer lifted and named in the preview.
+- **"Continue from 42:10?"** Reopening a long video offers to resume, with a thumbnail of where you stopped (Enter to resume). Settings → General → *Continue where I stopped*: Ask (new default), Always or Off.
+- **Frame-by-frame stepping** (. and ,) is now exact on both engines and also works while playing (it pauses).
+- **Settings search:** type in Settings to find any option across all tabs and change it right in the results.
+- With Recent files turned on, the start screen offers to continue your last three files.
+- Fixed: with the extended engine, clicking the picture didn't pause and double-clicking didn't go fullscreen.
+- The engine (build 2) adds network streaming, LGPL encoders and ffmpeg.exe for clip export, and Lua for the yt-dlp hook. Still LGPL, still built from source in this repository.
+
 ## 1.7.0 — plays practically anything
 
 - **Extended engine:** formats Windows' built-in player can't handle now play automatically through a bundled libmpv + FFmpeg engine (LGPL builds, x64 and ARM64): AVI/DivX/Xvid, WMV, MPEG, VOB, TS/M2TS, FLV, HEVC, Dolby Digital, DTS and TrueHD audio, APE, WMA and more, plus Blu-ray and DVD subtitles and full ASS styling. Lumen reads each file's header to pick the engine and says why when it switches.

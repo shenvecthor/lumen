@@ -282,6 +282,73 @@ type window struct {
 	full      bool
 	prevStyle uintptr
 	prevRect  rect
+
+	mini      bool // borderless, always-on-top mini player
+	miniStyle uintptr
+	miniPrev  rect // normal window before the mini player
+	miniZoom  bool // was maximized
+	miniLast  rect // where the mini player was last time (this session)
+}
+
+var (
+	pReleaseCapture = user32.NewProc("ReleaseCapture")
+	pPostMessageW   = user32.NewProc("PostMessageW")
+)
+
+// setMini switches to a small borderless always-on-top window in the corner of
+// the screen (cssW × cssH page pixels), or back to the normal window.
+func (w *window) setMini(on bool, cssW, cssH, scale float64, keepTop bool) bool {
+	if on == w.mini || w.full {
+		return on == w.mini
+	}
+	const gwlStyle = ^uintptr(15) // -16
+	const wsCaption, wsSysMenu, wsThickFrame = 0x00C00000, 0x00080000, 0x00040000
+	corner := func(pref int32) { pDwmSetWindowAttribute.Call(w.hwnd, 33, uintptr(unsafe.Pointer(&pref)), 4) } // DWMWA_WINDOW_CORNER_PREFERENCE
+	if on {
+		z, _, _ := pIsZoomed.Call(w.hwnd)
+		w.miniZoom = z != 0
+		if w.miniZoom {
+			pShowWindow.Call(w.hwnd, 9) // SW_RESTORE
+		}
+		pGetWindowRect.Call(w.hwnd, uintptr(unsafe.Pointer(&w.miniPrev)))
+		w.miniStyle, _, _ = pGetWindowLongPtrW.Call(w.hwnd, gwlStyle)
+		mon, _, _ := pMonitorFromWindow.Call(w.hwnd, 2)
+		mi := monitorInfo{Size: uint32(unsafe.Sizeof(monitorInfo{}))}
+		pGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&mi)))
+		wa := mi.Work
+		ww, hh := int32(cssW*scale+.5), int32(cssH*scale+.5)
+		x, y := wa.R-ww-int32(24*scale), wa.B-hh-int32(24*scale)
+		if l := w.miniLast; l.R > l.L && l.R-l.L == ww && l.L >= wa.L && l.R <= wa.R && l.T >= wa.T && l.B <= wa.B {
+			x, y = l.L, l.T // same size as last time: back where the user left it
+		}
+		webview2.NoFrame = true
+		pSetWindowLongPtrW.Call(w.hwnd, gwlStyle, (w.miniStyle&^(wsCaption|wsSysMenu))|wsThickFrame)
+		pSetWindowPos.Call(w.hwnd, ^uintptr(0), uintptr(x), uintptr(y), uintptr(ww), uintptr(hh), swpFrameChanged|swpNoOwnerZOrder)
+		corner(2) // round
+	} else {
+		pGetWindowRect.Call(w.hwnd, uintptr(unsafe.Pointer(&w.miniLast)))
+		webview2.NoFrame = false
+		pSetWindowLongPtrW.Call(w.hwnd, gwlStyle, w.miniStyle)
+		after := ^uintptr(1) // HWND_NOTOPMOST
+		if keepTop {
+			after = ^uintptr(0)
+		}
+		r := w.miniPrev
+		pSetWindowPos.Call(w.hwnd, after, uintptr(r.L), uintptr(r.T), uintptr(r.R-r.L), uintptr(r.B-r.T), swpFrameChanged|swpNoOwnerZOrder)
+		corner(0)
+		if w.miniZoom {
+			pShowWindow.Call(w.hwnd, 3) // SW_MAXIMIZE
+		}
+	}
+	w.mini = on
+	return true
+}
+
+// grab starts moving (ht = 2, HTCAPTION) or resizing (HTLEFT … HTBOTTOMRIGHT)
+// the window from a press inside the page, as if the frame had been grabbed.
+func (w *window) grab(ht uintptr) {
+	pReleaseCapture.Call()
+	pPostMessageW.Call(w.hwnd, 0x00A1, ht, 0) // WM_NCLBUTTONDOWN
 }
 
 func (w *window) setFullscreen(on bool) {
@@ -434,6 +501,9 @@ func main() {
 			return false
 		}
 		ncW, ncH, sc, wa := frame()
+		if win.mini {
+			ncW, ncH = 0, 0
+		}
 		return lockAspect(edge, r, ncW, ncH, int32(aspect.extraW*sc+.5), int32(aspect.extraH*sc+.5), aspect.ratio, wa.R-wa.L, wa.B-wa.T)
 	}
 	w.Bind("lumenAspect", func(ratio, extraW, extraH float64) {
@@ -536,6 +606,16 @@ func main() {
 	w.Bind("lumenTitle", func(t string) { w.SetTitle(t) })
 	w.Bind("lumenFullscreen", func(on bool) { win.setFullscreen(on) })
 	w.Bind("lumenOnTop", func(on bool) { win.setTopmost(on) })
+	w.Bind("lumenMini", func(on bool, cssW, cssH float64, keepTop bool) bool {
+		ok := make(chan bool, 1)
+		w.Dispatch(func() { _, _, sc, _ := frame(); ok <- win.setMini(on, cssW, cssH, sc, keepTop) })
+		return <-ok
+	})
+	w.Bind("lumenGrab", func(ht int) {
+		if ht == 2 || (ht >= 10 && ht <= 17) {
+			w.Dispatch(func() { win.grab(uintptr(ht)) })
+		}
+	})
 	w.Bind("lumenLoadState", func() string { b, _ := os.ReadFile(statePath); return string(b) })
 	var saveMu sync.Mutex
 	w.Bind("lumenSaveState", func(s string) {
@@ -556,6 +636,7 @@ func main() {
 	w.Navigate(srv.AppURL())
 	w.Run()
 	eng.close()
+	clips.CancelAll()
 }
 
 // powerAction runs an MPC-HC style "after playback" action.

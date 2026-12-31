@@ -88,7 +88,7 @@ func (e *engine) start() (*Player, error) {
 			return nil, errors.New("couldn't create the video window")
 		}
 	}
-	p, err := NewPlayer(api, playerOptions(strconv.FormatUint(uint64(e.video), 10)), e.emit)
+	p, err := NewPlayer(api, append(playerOptions(strconv.FormatUint(uint64(e.video), 10)), ytdlOptions()...), e.emit)
 	if err != nil {
 		return nil, err
 	}
@@ -260,6 +260,35 @@ func (e *engine) bind(srv *Server) {
 		return p, nil
 	})
 
+	// Clip export (ffmpeg.exe from the engine folder), progress pushed to the page.
+	w.Bind("lumenClipAvailable", func() bool { return clipAvailable() })
+	w.Bind("lumenClipStart", func(j ClipJob) (string, error) {
+		return clips.Start(j, func(p ClipProgress) {
+			b, _ := json.Marshal(p)
+			w.Dispatch(func() { w.Eval("window.__lumenClip&&window.__lumenClip(" + string(b) + ")") })
+		})
+	})
+	w.Bind("lumenClipCancel", func(id string) { clips.Cancel(id) })
+	w.Bind("lumenReveal", func(p string) {
+		if fileExists(p) {
+			revealFile(p)
+		}
+	})
+
+	// yt-dlp helper for links to web pages.
+	w.Bind("lumenYtdl", func() YtdlInfo { return ytdlInfo() })
+	w.Bind("lumenYtdlGet", func() (YtdlInfo, error) {
+		_, err := ytdlDownload(func(f float64) {
+			w.Dispatch(func() { w.Eval(fmt.Sprintf("window.__lumenYtdl&&window.__lumenYtdl(%.3f)", f)) })
+		})
+		if err != nil {
+			return YtdlInfo{}, err
+		}
+		e.restart()
+		return ytdlInfo(), nil
+	})
+	w.Bind("lumenYtdlRemove", func() error { err := ytdlRemove(); e.restart(); return err })
+
 	// Dropped files arrive with their real paths, so they can use the engine too.
 	edge.FilesHook = func(tag string, paths []string) {
 		var ok []string
@@ -276,27 +305,19 @@ func (e *engine) bind(srv *Server) {
 	}
 }
 
+// restart drops the player so the next file starts a fresh one with current options.
+func (e *engine) restart() {
+	e.mu.Lock()
+	p := e.player
+	e.player = nil
+	e.mu.Unlock()
+	if p != nil {
+		p.Close()
+	}
+}
+
 func (e *engine) close() {
 	if e.player != nil {
 		e.player.Close()
 	}
-}
-
-func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
-
-func safeName(s string) string {
-	out := []rune{}
-	for _, r := range s {
-		if r < 32 || r == '<' || r == '>' || r == ':' || r == '"' || r == '/' || r == '\\' || r == '|' || r == '?' || r == '*' {
-			r = '_'
-		}
-		out = append(out, r)
-	}
-	if len(out) > 120 {
-		out = out[:120]
-	}
-	if len(out) == 0 {
-		return "Lumen"
-	}
-	return string(out)
 }

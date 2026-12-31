@@ -6,7 +6,7 @@
 
 **A lightweight, modern media player for Windows that you can make your own.**
 
-Plays practically anything · installer or portable · no telemetry · no history unless you ask for it
+Plays practically anything — files, streams and YouTube links · installer or portable · no telemetry
 
 [![Download installer (x64)](https://img.shields.io/badge/Download-Installer%20x64-ff9a3c?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/shenvecthor/lumen/releases/latest)
 [![Download portable (x64)](https://img.shields.io/badge/Download-Portable%20zip%20x64-ff7a59?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/shenvecthor/lumen/releases/latest)
@@ -19,7 +19,7 @@ ARM64 (Snapdragon / Surface) builds are on the [latest release page](https://git
 
 Made with ♥ by **Shane Sahadeo**
 
-<img src="docs/screenshots/playing.png" alt="Lumen playing a video with subtitles" width="860">
+<img src="docs/screenshots/aperture.png" alt="Lumen's Aperture start screen" width="860">
 
 </div>
 
@@ -63,6 +63,18 @@ All versions and SHA-256 checksums are on the [Releases page](https://github.com
 
 ## Highlights
 
+**New in 2.0:**
+
+- **Aperture start screen.** A camera iris breathes in a dark room with drifting light leaks. Drop a file and it swings wide open, revealing your video through it.
+- **Command palette** (Ctrl+K). Type to find and run any command, menu item or setting; type `12:30` to jump there or `1.5x` for speed.
+- **Links and streams** (Ctrl+U, or paste a link anywhere). Web video and audio, live HLS / DASH / RTSP / RTMP streams, and YouTube, Vimeo, Twitch and many more sites with the free yt-dlp helper.
+- **Mini player** (Ctrl+M). A small, borderless, always-on-top window in the corner; drag it anywhere and resize it from the edges.
+- **Clip export** (Ctrl+Shift+E). Save part of a file as original quality (instant), MP4, GIF or audio.
+- **HDR done properly.** HDR10, HLG and Dolby Vision are tone-mapped for ordinary screens and shown as real HDR on HDR screens.
+- **Info strip, chapter seek bar, resume prompt, exact frame stepping and settings search.**
+
+**Always:**
+
 - **Starts clean, every time.** Lumen always opens empty. It never reopens your last file or playlist by itself.
 - **Plays practically anything.** Common files use the hardware decoding built into Windows; everything else (AVI, WMV, MPEG, TS, HEVC, DTS / Dolby audio, Blu-ray and DVD subtitles…) switches automatically to the bundled extended engine, libmpv. Same interface, same features.
 - **Subtitles done properly.** Embedded MKV subtitles are found automatically; subtitles sit inside the picture with a safe margin from the edge, and a live-preview subtitle studio lets you style them.
@@ -80,18 +92,25 @@ All versions and SHA-256 checksums are on the [Releases page](https://github.com
 - **Automatic:** Lumen reads each file's header (not the whole file) and picks the engine. It tells you when the extended engine is used and why ("DTS audio", "AVI file"…). Settings → General → *Playback engine* lets you choose Automatic, Always extended, or Built-in only.
 - **Everything keeps working** on both engines: controls, seek-bar previews, chapters, audio and subtitle tracks, subtitle styling, colour adjustments, EQ, boost, normalization, zoom and pinch, rotation, ambient light, statistics, snapshots and thumbnail sheets.
 
+### Links and streams
+- **Open link** (Ctrl+U), paste a link anywhere in the window (Ctrl+V), drop one from your browser, or paste it into the command palette.
+- **Plays:** video and audio files on the web, live streams (HLS `.m3u8`, DASH `.mpd`, RTSP, RTMP, SRT, UDP) and pages on YouTube, Vimeo, Twitch, Dailymotion, SoundCloud and over a thousand other sites.
+- **Web pages need yt-dlp,** a free, open-source helper that finds the video on the page. It isn't bundled (sites change often and yt-dlp updates to keep up): the first time you open such a link, Lumen offers to download the official build from GitHub (about 18 MB) into its data folder. Update or remove it in Settings → General → Web links.
+- The title comes from the stream; live streams show a **LIVE** badge, and a buffering ring shows how much is loaded. Links can be queued and saved in playlists.
+
 ### Playback
-- Play, pause, stop, previous/next, skip back/forward (5–30 s, your choice), frame-by-frame stepping while paused.
+- Play, pause, stop, previous/next, skip back/forward (5–30 s, your choice).
+- **Exact frame-by-frame stepping** (. and ,) on both engines; pressing it while playing pauses first.
 - Speed from 0.25× to 3×, with or without keeping voice pitch. The speed keys follow the preset list or step by ±0.05, ±0.1 or ±0.25. Pick a starting speed.
 - Shuffle, repeat one / all, A–B loop.
-- **Resume where you left off** for long videos (off by default).
+- **"Continue from 42:10?"** Reopening a video longer than 2 minutes offers to resume, with a thumbnail of where you stopped (Enter to resume, Esc to dismiss). Choose Ask (default), Always or Off.
 - **Sleep timer:** 15 min to 1.5 h, or the end of the current file, with a countdown in the menu bar.
 - **After playback:** do nothing, play the next file in the folder, play again, close the file, exit Lumen, sleep, hibernate or shut down. Set a default, or choose "this time only" from the Playback menu. Sleep, hibernate and shutdown give you a 15-second countdown you can cancel.
 - **Seek bar previews:** hover the seek bar to see the frame at that point.
 - Jump to 0–90 % with the number keys.
 
 ### Navigation (MPC-HC style)
-- **Chapters** from MKV/WebM files: tick marks on the seek bar, the chapter name in the seek tooltip, and a chapter list in the Navigate menu, the quick menu and Go to.
+- **Chapters** from MKV/WebM files (and anything the extended engine plays): the seek bar splits into chapter segments, the one under the pointer lifts and shows its name above the preview, the current chapter is named in the info strip, and there's a chapter list in the Navigate menu, the quick menu and Go to.
 - **Smart Next / Previous** (PageDown / PageUp): next chapter, then the next playlist item, then the next file in the same folder. Previous goes back to the start of the current chapter first if you're more than 3 seconds in.
 - **Next / previous file in the folder** (Ctrl+PageDown / Ctrl+PageUp), in natural order (Episode 2 comes before Episode 10).
 - **Go to…** (Ctrl+G): type `1:23:45`, `12:30`, `90` (seconds) or `50%`.
@@ -120,6 +139,8 @@ All versions and SHA-256 checksums are on the [Releases page](https://github.com
 - **Ambient light:** a soft glow of the picture's colours fills the black bars around the video.
 - **Snapshots** (Shift+S) include your colour and rotation changes and are saved to `Pictures\Lumen`.
 - **Save thumbnails** (Ctrl+T): one image with 9 to 48 evenly spaced frames, timestamps, and the file's name, resolution, length and size.
+- **Clip export** (Tools → Export clip, Ctrl+Shift+E): pick a range (your A–B loop is used automatically, or type the times, press *Now*, or click the range bar) and save it as **Original** (no re-encoding, done in seconds; starts at the nearest keyframe), **MP4** (exact cut, H.264 using your graphics card where it can, with your rotation and mirror, 480p to original size), **GIF** (15 fps, 320–640 px) or **Audio only** (M4A). Clips go to `Videos\Lumen clips`; *Show in folder* opens Explorer on the file.
+- **HDR:** HDR10, HLG and Dolby Vision videos play through the extended engine. On an ordinary screen they're tone-mapped (Automatic, BT.2390, spline, Hable, Reinhard or clip) with optional scene-by-scene brightness; when Windows HDR is on they're sent to the screen as real HDR. The info strip shows the HDR badge, and Statistics says how it's being shown.
 
 ### Audio
 - **10-band equalizer** with 11 presets or your own curve.
@@ -129,6 +150,9 @@ All versions and SHA-256 checksums are on the [Releases page](https://github.com
 - **Music visualizer:** Bars, Wave, Halo or off. It stops drawing while paused or minimized.
 
 ### Window and view
+- **Command palette** (Ctrl+K, or the search button at the top right): every menu command, every action and every setting in one searchable list, with keyboard shortcuts shown. Toggles switch on or off right there; other settings open with the option highlighted. Type a time to jump there, a speed like `1.5x`, or paste a link. Your recent commands come first.
+- **Mini player** (Ctrl+M, or the button at the top right): a borderless, always-on-top window in the corner of the screen with just play/pause, the seek bar, volume and time. Drag it anywhere, resize it from its edges (it keeps the video's shape), double-click or press Esc to go back. Music gets a short strip.
+- **Info strip** under the title while the controls show: resolution (720p, 1080p, 4K…), HDR, video codec and frame rate, audio codec and channels (5.1, 7.1…), which engine is playing, position in the playlist and the current chapter. Turn it off in Settings → Appearance.
 - **Right-click quick menu** anywhere (or the Menu key / Shift+F10). It opens at the cursor, flips upward near the bottom of the window and works with the arrow keys.
 - **Movable windows:** drag the adjustments panel, the subtitle popup, the statistics box and every dialog by its title. They stay inside the window, remember their place for the session, and a double-click on the title puts them back.
 - **The window keeps the video's shape** while you resize it, taking the menu bar, playlist, rotation and aspect into account. Shift+F fits the window to the video at once, or have it done for every file.
@@ -141,18 +165,22 @@ All versions and SHA-256 checksums are on the [Releases page](https://github.com
 - **Themes:** Dark, Midnight (true black for OLED), Slate and Light.
 - **8 accent colours** or any custom colour; 5 interface fonts.
 - **Neon glow** around buttons, sliders and panels: Off (default), Soft or Neon (Shift+G).
-- **Start screen:** Simple (default, nothing running in the background), a GPU-rendered **neon sign** with real bloom, a wet reflective floor, thousands of spark trails and light that follows your cursor, or a **light orb**. Animation can be Full, Calm or Still, and Calm is used automatically if Windows asks for reduced motion.
+- **Start screen:** **Aperture** (default): a breathing camera iris with light leaks and film grain, pure CSS, that opens onto your video; **Simple** (nothing running in the background); a GPU-rendered **neon sign** with real bloom, a wet reflective floor, thousands of spark trails and light that follows your cursor, or a **light orb**. Animation can be Full, Calm or Still, and Calm is used automatically if Windows asks for reduced motion.
 - **Control bar:** compact / normal / large, thin or thick seek bar, choose which buttons appear, total or remaining time, skip size.
 - **Mouse:** choose what click, double-click and the wheel do. Optional "seek by side": double-click the left or right third to skip, the middle for fullscreen.
 - **Touchpad:** pinch to zoom, two-finger move, two-finger swipe to seek; each can be switched off.
-- **All 71 actions can be remapped** in Settings → Keyboard shortcuts; conflicts are resolved for you.
+- **Settings search:** start typing in Settings to find any option across every tab, including keyboard shortcuts, and change it right in the results.
+- **All 75 actions can be remapped** in Settings → Keyboard shortcuts; conflicts are resolved for you.
 - **Export / import settings** as a small `.json` file to copy your setup to another PC.
 
 ## Screenshots
 
 | | |
 |---|---|
-| <img src="docs/screenshots/home.png" alt="Simple start screen"><br>**Simple start screen** (default) | <img src="docs/screenshots/neon-start.png" alt="Neon start screen"><br>**Neon start screen** (optional, GPU-rendered) |
+| <img src="docs/screenshots/playing.png" alt="Playing with the info strip and chapter seek bar"><br>**Info strip and chapter seek bar** | <img src="docs/screenshots/palette.png" alt="Command palette"><br>**Command palette** (Ctrl+K) |
+| <img src="docs/screenshots/clip-export.png" alt="Clip export"><br>**Clip export** | <img src="docs/screenshots/resume.png" alt="Resume prompt"><br>**"Continue from…?"** |
+| <img src="docs/screenshots/settings-search.png" alt="Settings search"><br>**Settings search** | <img src="docs/screenshots/mini-player.png" alt="Mini player"><br>**Mini player** |
+| <img src="docs/screenshots/home.png" alt="Simple start screen"><br>**Simple start screen** (optional) | <img src="docs/screenshots/neon-start.png" alt="Neon start screen"><br>**Neon start screen** (optional, GPU-rendered) |
 | <img src="docs/screenshots/quick-menu.png" alt="Right-click quick menu"><br>**Right-click quick menu** | <img src="docs/screenshots/statistics.png" alt="Statistics"><br>**Statistics** (movable) |
 | <img src="docs/screenshots/adjust-video.png" alt="Video adjustments"><br>**Video adjustments** | <img src="docs/screenshots/adjust-audio.png" alt="Equalizer and audio"><br>**Equalizer, boost and normalization** |
 | <img src="docs/screenshots/subtitle-studio.png" alt="Subtitle studio"><br>**Subtitle studio with live preview** | <img src="docs/screenshots/about.png" alt="About Lumen"><br>**About** |
@@ -162,10 +190,10 @@ All versions and SHA-256 checksums are on the [Releases page](https://github.com
 | File | Playback | View | Navigate | Subtitles | Tools | Help |
 |---|---|---|---|---|---|---|
 | Open file… | Play / Pause, Stop | Fullscreen | Next / previous (chapter, then file) | Off / track list | Settings… | Keyboard shortcuts |
-| Open folder… | Previous / Next | Always on top | Next / previous file in folder | Load subtitle file… | Video & audio adjustments… | Customize shortcuts… |
-| Add to playlist… | Jump back / forward | Playlist, Minimal view | Chapters ▸ | Delay −/+ 0.1 s, Reset | Equalizer… | About Lumen |
+| Open folder…, Open link… | Previous / Next | Fit window, Mini player | Next / previous file in folder | Load subtitle file… | Video & audio adjustments… | Customize shortcuts… |
+| Add to playlist… | Jump back / forward, Previous / next frame | Always on top, Playlist, Minimal view | Chapters ▸ | Delay −/+ 0.1 s, Reset | Equalizer… | About Lumen |
 | Load subtitle file… | Speed ▸, Shuffle, Repeat ▸ | Video size ▸, Statistics | Go to… | Position ▸ | Media information… | |
-| Save playlist…, Recent files ▸, Favorites ▸ | Audio track ▸, Normalize volume | Theme ▸, Accent colour ▸ | | Subtitle style… | Snapshot, Save thumbnails…, Snapshots folder | |
+| Save playlist…, Recent files ▸, Favorites ▸ | Audio track ▸, Normalize volume | Theme ▸, Accent colour ▸ | | Subtitle style… | Snapshot, Save thumbnails…, Export clip…, Snapshots folder, Command palette… | |
 | Close · Exit | A–B loop, Sleep timer ▸, After playback ▸ | Ambient light, Aspect ▸, Rotate & mirror ▸, Control bar ▸, Visualizer ▸ | | | | |
 
 Menus open with Alt + the underlined letter (Alt+F, Alt+P, …). Right-click anywhere for the quick menu.
@@ -184,7 +212,7 @@ These are the defaults. Every one can be changed in Settings → Keyboard shortc
 | [ / ] / \ | Slower / faster / reset | C | Cycle subtitles |
 | G / H | Subtitle delay −/+ 0.1 s | B | A–B loop (start, end, clear) |
 | Shift+S | Snapshot | T | Always on top |
-| 0–9 | Jump to 0–90 % | , / . | Frame step (paused) |
+| 0–9 | Jump to 0–90 % | , / . | Previous / next frame |
 | Ctrl+O / Ctrl+Shift+O | Open file / folder | Ctrl+L | Load subtitles |
 | Ctrl+W | Close | Ctrl+, / Ctrl+I | Settings / media info |
 | Ctrl+Q | Exit | F1 | Shortcut list |
@@ -201,6 +229,8 @@ These are the defaults. Every one can be changed in Settings → Keyboard shortc
 | Ctrl+D | Add to favorites | Ctrl+S | Save playlist |
 | Ctrl+T | Save thumbnails | Ctrl+1 | Minimal view |
 | Right-click · Menu key · Shift+F10 | Quick menu | Double-click a window's title | Put a moved window back |
+| **Ctrl+K** / Ctrl+Shift+P | **Command palette** | **Ctrl+U** · Ctrl+V | **Open link** · paste a link |
+| **Ctrl+M** | **Mini player** (Esc to leave) | **Ctrl+Shift+E** | **Export clip** |
 
 ## Supported formats
 
@@ -210,16 +240,19 @@ These are the defaults. Every one can be changed in Settings → Keyboard shortc
 | Video | H.264, VP8, VP9, AV1 | HEVC/H.265 (hardware-decoded, no Store extension needed), MPEG-4 Part 2 (DivX/Xvid), MPEG-1/2, VC-1/WMV, ProRes, Theora and more |
 | Audio | AAC, MP3, FLAC, Opus, Vorbis, WAV | Dolby Digital (AC-3), E-AC-3, DTS / DTS-HD, TrueHD, ALAC, APE, WMA, WavPack, TTA, Musepack, AIFF, AMR, DSD, PCM, tracker modules |
 | Subtitles | SRT, SSA/ASS, WebVTT (files or embedded) | the same with full ASS styling, plus Blu-ray PGS, DVD VobSub and DVB subtitles |
-| Playlists | M3U, M3U8 (local files; web addresses in them are skipped) | |
+| Playlists | M3U, M3U8 | |
+| Links | Plain video/audio files on the web (MP4, WebM, MP3…) | Everything else: HLS, DASH, RTSP, RTMP, SRT, UDP, and web pages on YouTube, Vimeo, Twitch and more (with yt-dlp) |
+| HDR | Shown by Windows if the engine is missing | HDR10, HLG, Dolby Vision: tone-mapped for SDR screens, real HDR on HDR screens |
 
 The extended engine ships in the installer and the portable zip. If its `engine` folder is missing, Lumen still plays everything in the left column.
 
 ## Privacy and your data
 
-- **No telemetry, no accounts.** Lumen makes no internet connections of its own; everything stays on your PC.
-- **No history by default.** Lumen always starts empty. Recent files and resume positions are off unless you turn them on.
-- **Everything Lumen saves** is in one file, `%LOCALAPPDATA%\Lumen\state.json`: your settings, volume, favorites, and (only if you enabled them) recent files and resume positions. Delete it to reset Lumen completely, or use Settings → Backup & reset.
-- **Snapshots and thumbnails** go to `Pictures\Lumen`.
+- **No telemetry, no accounts.** Lumen never connects to the internet on its own. It only goes online when you open a link, or when you ask it to download yt-dlp from GitHub.
+- **No history by default.** Lumen always starts empty and never reopens a file by itself. Recent files are off unless you turn them on.
+- **Resume positions:** to offer "Continue from…?", Lumen remembers where you stopped in videos longer than 2 minutes (the last 300). Set *Continue where I stopped* to Off to keep none; turning it off deletes the stored positions.
+- **Everything Lumen saves** is in one file, `%LOCALAPPDATA%\Lumen\state.json`: your settings, volume, favorites, resume positions, your last few command-palette commands and (only if enabled) recent files. yt-dlp, if you download it, sits next to it. Delete the folder to reset Lumen completely, or use Settings → Backup & reset.
+- **Snapshots and thumbnails** go to `Pictures\Lumen`; clips to `Videos\Lumen clips`.
 - **Media is served only to Lumen's own window**: a loopback-only server on a random port that needs a random 256-bit per-session token, only serves files you explicitly opened, rejects foreign `Host` headers (DNS rebinding) and refuses anything other than reading.
 
 ## Building from source
@@ -258,6 +291,8 @@ On Windows (PowerShell), set the variables with `$env:GOOS="windows"` and so on,
 | `probe.go` | Chooses the engine for each file from its header (MKV and MP4 codecs, container type) |
 | `mpv.go`, `mpv_windows.go` | libmpv engine: player, events, frame grabber; Windows loader (plain syscalls, no cgo) |
 | `engine_windows.go` | The native video window under the interface, and the engine's bindings |
+| `clip.go` | Clip export with the engine's ffmpeg.exe (copy, MP4, GIF, audio) and progress |
+| `ytdl.go` | The optional yt-dlp helper for links to web pages: find, download, remove |
 | `engine/shim.c` | Tiny helper DLL built with the engine (lets ARM64 call `mpv_wait_event`) |
 | `installer/lumen.iss` | Inno Setup installer script |
 | `aspect.go` | Window-shape maths (aspect lock, fit, video size presets) |
@@ -271,9 +306,11 @@ On Windows (PowerShell), set the variables with `$env:GOOS="windows"` and so on,
 
 - **Backend:** Go with the open-source [go-webview2](https://github.com/jchv/go-webview2) bindings (MIT), vendored with a small addition that exposes WebView2 settings and a `WM_SIZING` hook for the aspect-locked window.
 - **Frontend:** plain HTML, CSS and JavaScript embedded in the exe. No framework, no bundler.
-- **Playback:** the Edge WebView2 media engine for common formats, so decoding uses the same hardware acceleration as Windows itself. For everything else, libmpv draws into a native child window that sits *under* the WebView2 interface; the page turns transparent over the picture, so every control, menu and panel works unchanged on top. A second, hidden libmpv instance decodes single frames on the CPU (its software renderer) for seek-bar previews, thumbnail sheets, ambient light and the zoom minimap.
+- **Playback:** the Edge WebView2 media engine for common formats, so decoding uses the same hardware acceleration as Windows itself. For everything else, libmpv draws into its own borderless window kept directly *behind* Lumen's window; the page turns transparent over the picture, so every control, menu and panel works unchanged on top. A second, hidden libmpv instance decodes single frames on the CPU (its software renderer) for seek-bar previews, thumbnail sheets, ambient light and the zoom minimap.
 - **Subtitles:** read from the file by a small Matroska/EBML parser that skips video and audio data and reads only subtitle blocks and chapters. Lumen draws subtitles itself so they can sit inside the picture.
 - **Audio:** a Web Audio graph (10 biquad filters, compressor for normalization, gain, stereo panner, analyser) that's only built when an audio feature or the visualizer needs it.
+- **Aperture start screen:** an SVG iris whose eight blades are moved by registered CSS custom properties (breathing, hover, drop and open are just transitions), light leaks as composited gradients, and a pre-rendered grain tile; the reveal is a growing radial mask. Nothing runs while a video plays.
+- **Mini player:** the main window loses its caption and draws edge to edge (a `WM_NCCALCSIZE` hook), stays on top, and is moved or resized by handing the press inside the page to Windows (`WM_NCLBUTTONDOWN`).
 - **Neon start screen:** a WebGL2 renderer with HDR bloom, instanced GPU sparks and ACES tone mapping. It steps its quality down automatically, falls back to CSS on slow or software-only graphics, and stops completely while a video plays.
 - **Single window:** a named mutex plus `%LOCALAPPDATA%\Lumen\instance.json`; a second launch posts its file list (token-protected, loopback only) to the running window and exits.
 

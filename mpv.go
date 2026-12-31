@@ -125,13 +125,22 @@ var observed = []struct {
 	{"video-params/dw", mpvFmtInt64}, {"video-params/dh", mpvFmtInt64},
 	{"track-list", mpvFmtString}, {"chapter-list", mpvFmtString}, {"demuxer-cache-time", mpvFmtDouble},
 	{"aid", mpvFmtString}, {"sid", mpvFmtString}, {"chapter", mpvFmtInt64},
+	{"media-title", mpvFmtString}, {"cache-buffering-state", mpvFmtInt64}, {"hwdec-current", mpvFmtString},
+	{"video-params/gamma", mpvFmtString}, {"video-params/primaries", mpvFmtString}, {"video-target-params/gamma", mpvFmtString},
 }
 
 // playerOptions: no config files, scripts, on-screen display or input of mpv's
-// own — Lumen's interface does all of that. wid "" means no video output (tests).
+// own — Lumen's interface does all of that. The one built-in script kept is
+// mpv's yt-dlp hook, so links to web pages (YouTube and the like) play when
+// yt-dlp is installed. wid "" means no video output (tests).
 func playerOptions(wid string) [][2]string {
 	o := [][2]string{
-		{"config", "no"}, {"terminal", "no"}, {"load-scripts", "no"}, {"ytdl", "no"},
+		{"config", "no"}, {"terminal", "no"}, {"load-scripts", "no"},
+		{"ytdl", "yes"}, {"ytdl-format", "bestvideo[height<=?2160]+bestaudio/best"},
+		{"load-stats-overlay", "no"}, {"load-console", "no"}, {"load-osd-console", "no"}, {"load-auto-profiles", "no"},
+		{"load-select", "no"}, {"load-positioning", "no"}, {"load-commands", "no"}, {"load-context-menu", "no"},
+		{"network-timeout", "30"}, {"cache", "auto"}, {"demuxer-max-bytes", "200MiB"}, {"demuxer-readahead-secs", "20"},
+		{"hdr-compute-peak", "auto"}, {"tone-mapping", "auto"}, {"target-colorspace-hint", "yes"},
 		{"idle", "yes"}, {"keep-open", "yes"}, {"force-window", "no"},
 		{"input-default-bindings", "no"}, {"input-vo-keyboard", "no"}, {"input-cursor", "no"}, {"cursor-autohide", "no"},
 		{"osc", "no"}, {"osd-level", "0"}, {"osd-bar", "no"},
@@ -230,9 +239,9 @@ func (p *Player) loop() {
 		}
 		switch ev.ID {
 		case mpvEvShutdown:
-			p.closed.Store(true)
+			planned := p.closed.Swap(true) // Close() was called: Lumen is restarting or quitting the engine
 			p.api.Destroy(p.h)
-			p.emit(`{"e":"shutdown"}`)
+			p.emit(`{"e":"shutdown","planned":` + strconv.FormatBool(planned) + `}`)
 			return
 		case mpvEvProp:
 			pr := (*mpvEventProperty)(ev.Data)

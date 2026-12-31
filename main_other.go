@@ -212,6 +212,19 @@ func devEngine(mux *http.ServeMux, j func(http.ResponseWriter, any)) {
 		}
 		j(w, map[string]string{"value": url})
 	})
+	mux.HandleFunc("/clip/available", func(w http.ResponseWriter, r *http.Request) { j(w, map[string]bool{"value": clipAvailable()}) })
+	mux.HandleFunc("/clip/start", func(w http.ResponseWriter, r *http.Request) {
+		var job ClipJob
+		body(r, &job)
+		id, err := clips.Start(job, func(p ClipProgress) { b, _ := json.Marshal(p); go emit(`{"e":"clip","p":` + string(b) + `}`) })
+		if err != nil {
+			errJ(w, err)
+			return
+		}
+		j(w, map[string]string{"value": id})
+	})
+	mux.HandleFunc("/clip/cancel", func(w http.ResponseWriter, r *http.Request) { clips.Cancel(r.URL.Query().Get("id")); j(w, map[string]string{}) })
+	mux.HandleFunc("/ytdl", func(w http.ResponseWriter, r *http.Request) { j(w, ytdlInfo()) })
 	mux.HandleFunc("/mpv/shot", func(w http.ResponseWriter, r *http.Request) {
 		p := filepath.Join(os.TempDir(), "lumen-shot-"+r.URL.Query().Get("name")+".png")
 		if player == nil {

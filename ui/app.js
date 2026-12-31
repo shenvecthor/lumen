@@ -3,7 +3,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const vEl = $("v"), stage = $("stage"), app = $("app");
-const VERSION = "1.7.0";
+const VERSION = "2.0.0";
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 /* =====================================================================
@@ -33,6 +33,15 @@ const host = {
   power: a => hasHost && window.lumenPower ? window.lumenPower(a) : Promise.reject(new Error("Not available here")),
   aspect: (r, ew, eh) => hasHost && window.lumenAspect ? window.lumenAspect(r, ew, eh) : Promise.resolve(),
   fitWindow: (r, ew, eh) => hasHost && window.lumenFitWindow ? window.lumenFitWindow(r, ew, eh) : Promise.resolve(false),
+  mini: (on, w, h, top) => hasHost && window.lumenMini ? window.lumenMini(on, w, h, top) : Promise.resolve(true),
+  grab: ht => hasHost && window.lumenGrab ? window.lumenGrab(ht) : Promise.resolve(),
+  clipOk: () => window.lumenClipAvailable ? window.lumenClipAvailable().catch(() => false) : Promise.resolve(false),
+  clipStart: j => window.lumenClipStart(j),
+  clipCancel: id => window.lumenClipCancel ? window.lumenClipCancel(id) : Promise.resolve(),
+  reveal: p => window.lumenReveal ? window.lumenReveal(p) : Promise.resolve(),
+  ytdl: () => window.lumenYtdl ? window.lumenYtdl().catch(() => ({ installed: false })) : Promise.resolve({ installed: false }),
+  ytdlGet: () => window.lumenYtdlGet ? window.lumenYtdlGet() : Promise.reject(new Error("Available in the Windows app")),
+  ytdlRemove: () => window.lumenYtdlRemove ? window.lumenYtdlRemove() : Promise.resolve(),
 };
 function download(href, name){ const a = document.createElement("a"); a.href = href; a.download = name; a.click(); return Promise.resolve(name); }
 function browserDialog(kind){
@@ -61,7 +70,8 @@ function browserDialog(kind){
    ===================================================================== */
 let engine = "web";                       // "web" | "mpv"
 const mp = { path: null, time: 0, timeAt: 0, dur: NaN, paused: true, ended: false, seeking: false, loaded: false, meta: false,
-             w: 0, h: 0, tracks: [], aid: null, sid: null, cache: 0, error: null, rate: 1, vol: 1, muted: false, pitch: true, gen: 0 };
+             w: 0, h: 0, tracks: [], aid: null, sid: null, cache: 0, error: null, rate: 1, vol: 1, muted: false, pitch: true, gen: 0,
+             gamma: "", prim: "", tgamma: "", hw: "", title: "" };
 const M = new EventTarget();              // media events synthesised from mpv
 const fire = type => M.dispatchEvent(new Event(type));
 const mpvHost = {
@@ -169,25 +179,31 @@ function setEngine(e){
 // Pick the engine for an item: dropped files without a path and the built-in
 // setting always use WebView2; otherwise ask Go which one suits the file.
 async function chooseEngine(it){
+  if (it.stream) {                            // links: the engine streams everything; the built-in player only plain files
+    if (!hasHost || settings.engine === "web" || !(await mpvHost.ready())) return "web";
+    it.why = "link"; return "mpv";
+  }
   if (!it.path || !hasHost || settings.engine === "web") return "web";
-  let why = "";
+  let why = "", p = null;
   if (settings.engine === "mpv") why = "extended engine always on";
-  else { try { const p = await mpvHost.probe(it.path); if (p && p.engine === "mpv") why = p.why; } catch {} }
+  try { p = await mpvHost.probe(it.path); if (p) it.probe = p; if (!why && p && p.engine === "mpv") why = p.why; } catch {}
   if (!why) return "web";
   if (!(await mpvHost.ready())) {             // needed but unavailable: say so, then try the built-in player
+    if (p && p.soft && settings.engine !== "mpv") return "web";   // e.g. HDR: the built-in player still plays it
     if (!it.toldMissing) { it.toldMissing = true; toast(`${it.name} needs the extended engine (${why}), which couldn't start: ${mpvHost.why || "not installed"}`, true); }
     return "web";
   }
   it.why = why; return "mpv";
 }
 function mpvOpen(it, autoplay){
-  Object.assign(mp, { path: it.path, time: 0, timeAt: performance.now(), dur: NaN, paused: !autoplay, ended: false, seeking: false,
+  const target = it.path || it.stream;
+  Object.assign(mp, { path: target, gamma: "", prim: "", tgamma: "", hw: "", title: "", time: 0, timeAt: performance.now(), dur: NaN, paused: !autoplay, ended: false, seeking: false,
                       loaded: false, meta: false, w: 0, h: 0, tracks: [], aid: null, sid: null, cache: 0, error: null, frames: 0, drops: 0 });
   mp.gen++;
   for (const k of Object.keys(mpvSent)) delete mpvSent[k];
   mpvProp("speed", mp.rate); mpvProp("audio-pitch-correction", mp.pitch ? "yes" : "no"); mpvProp("mute", mp.muted ? "yes" : "no");
-  mpvVolume(); mpvAudio(); mpvVideo(); mpvSubStyle(); mpvSlang();
-  mpvHost.open(it.path, 0, !autoplay).then(err => { if (err && mp.path === it.path) mpvFail(it, err); }, err => mpvFail(it, err));
+  mpvVolume(); mpvAudio(); mpvVideo(); mpvSubStyle(); mpvSlang(); mpvHdr();
+  mpvHost.open(target, 0, !autoplay).then(err => { if (err && mp.path === target) mpvFail(it, err); }, err => mpvFail(it, err));
   fire("loadstart");
 }
 function mpvFail(it, err){
@@ -200,7 +216,7 @@ let metaT = 0;
 function mpvMeta(){
   if (mp.meta || !mp.loaded) return;
   const hasVideo = mp.tracks.some(t => t.type === "video" && !t.albumart);
-  if (!isFinite(mp.dur) || (hasVideo && !mp.w)) { clearTimeout(metaT); metaT = setTimeout(() => { if (!mp.meta && mp.loaded) { mp.meta = true; fire("durationchange"); fire("loadedmetadata"); fire("loadeddata"); fire("canplay"); } }, META_WAIT); return; }
+  if ((!isFinite(mp.dur) && !list[idx]?.stream) || (hasVideo && !mp.w)) { clearTimeout(metaT); metaT = setTimeout(() => { if (!mp.meta && mp.loaded) { mp.meta = true; fire("durationchange"); fire("loadedmetadata"); fire("loadeddata"); fire("canplay"); } }, META_WAIT); return; }
   clearTimeout(metaT); mp.meta = true;
   fire("durationchange"); fire("loadedmetadata"); fire("loadeddata"); fire("canplay");
   if (!mp.paused) { fire("play"); fire("playing"); }
@@ -215,7 +231,10 @@ window.__mpv = ev => {
       if (ev.reason === "error") { mp.error = { code: 4, message: ev.error || "can't play this file" }; fire("error"); }
       break;
     case "log": if (ev.level === "error" || ev.level === "fatal") console.warn("[mpv]", ev.prefix, ev.text); break;
-    case "shutdown": mpvHost.ok = false; if (engine === "mpv") { mp.error = { code: 4, message: "the playback engine stopped" }; fire("error"); } break;
+    case "shutdown":
+      if (ev.planned) break;                                // Lumen restarted the engine itself (e.g. after installing yt-dlp)
+      mpvHost.ok = false; if (engine === "mpv") { mp.error = { code: 4, message: "the playback engine stopped" }; fire("error"); } break;
+    case "video-reconfig": updateInfo(); break;
     case "prop": mpvPropChanged(ev.n, ev.v); break;
   }
 };
@@ -237,8 +256,15 @@ function mpvPropChanged(n, x){
     case "track-list": mp.tracks = Array.isArray(x) ? x : []; mpvTracksChanged(); mpvMeta(); break;
     case "chapter-list": setChapters((x || []).map(c => ({ start: c.time, title: c.title || "" }))); break;
     case "demuxer-cache-time": mp.cache = x || 0; break;
-    case "aid": mp.aid = x; break;
+    case "aid": mp.aid = x; updateInfo(); break;
     case "sid": mp.sid = x; break;
+    case "media-title": mp.title = x || ""; streamTitle(); break;
+    case "paused-for-cache": mp.waiting = !!x; setBuffering(!!x); break;
+    case "cache-buffering-state": if (mp.waiting) setBuffering(true, x); break;
+    case "hwdec-current": mp.hw = x || ""; break;
+    case "video-params/gamma": mp.gamma = x || ""; updateInfo(); break;
+    case "video-params/primaries": mp.prim = x || ""; break;
+    case "video-target-params/gamma": mp.tgamma = x || ""; break;
   }
 }
 function mpvTracksChanged(){
@@ -257,6 +283,7 @@ function mpvTracksChanged(){
   $("bCC").classList.toggle("on", activeSub >= 0);
   if (subs.length !== prevCount) autoPick();
   if (subs.length > prevCount && mp.meta) refreshAudioTracks();
+  updateInfo();
 }
 function mpvSlang(){
   const l = settings.subLang !== "auto" ? settings.subLang : "";
@@ -357,7 +384,7 @@ async function mpvFrameImage(t, w, exact){
 }
 let ambBusy = false, ambLast = 0;
 async function mpvAmbient(force){
-  if (engine !== "mpv" || ambBusy || (!force && performance.now() - ambLast < 1400)) return;
+  if (engine !== "mpv" || list[idx]?.stream || ambBusy || (!force && performance.now() - ambLast < 1400)) return;
   const showAmb = stage.classList.contains("ambient"), showMm = zoomed();
   if (!showAmb && !showMm) return;
   ambBusy = true; ambLast = performance.now();
@@ -465,12 +492,13 @@ const UI_FONTS = { segoe: ["Segoe UI", `"Segoe UI Variable Text","Segoe UI",syst
 const SUB_LANGS = [["auto","Track marked as default"],["en","English"],["es","Spanish"],["fr","French"],["pt","Portuguese"],["de","German"],["it","Italian"],["nl","Dutch"],["hi","Hindi"],["zh","Chinese"],["ja","Japanese"],["ko","Korean"],["ar","Arabic"],["ru","Russian"]];
 
 const DEFAULTS = {
-  v: 3,
-  rememberVolume: true, resume: false, autoNext: true, defaultSpeed: 1, preservePitch: true,
+  v: 4,
+  rememberVolume: true, resume: "ask", autoNext: true, defaultSpeed: 1, preservePitch: true,
   speedStepMode: "preset", afterPlayback: "nothing", keepRecent: false, minimalView: false, engine: "auto",
   lockAspect: true, fitOnOpen: false, singleInstance: true, explorerOpen: "play",
   theme: "dark", accent: "amber", accentCustom: "#ffb547", showTitle: true,
-  glow: "off", landingFx: "full", landingStyle: "simple", neonColors: "accent", uiFont: "segoe", gpuFx: true, fxQuality: "auto",
+  glow: "off", landingFx: "full", landingStyle: "aperture", neonColors: "accent", uiFont: "segoe", gpuFx: true, fxQuality: "auto", showInfo: true,
+  hdr: { tone: "auto", dynamic: true, output: true },
   gestures: { pinch: true, pan: true, swipeSeek: true, maxZoom: 400 },
   ambient: false, ambientStrength: 70, vizStyle: "bars", seekPreview: true,
   seekStep: 5, skipStep: 10, hideDelay: 2.5,
@@ -483,11 +511,11 @@ const DEFAULTS = {
   keys: {},
 };
 let settings = clone(DEFAULTS);
-let saved = { volume: 1, muted: false, positions: {}, favorites: [], recent: [] };
+let saved = { volume: 1, muted: false, positions: {}, lengths: {}, favorites: [], recent: [], cmds: [] };
 
 // session-only: a fresh start each time the app opens
 let list = [], idx = -1, order = [];
-const S = { speed: 1, repeat: "off", shuffle: false, listOpen: false, onTop: false };
+const S = { speed: 1, repeat: "off", shuffle: false, listOpen: false, onTop: false, mini: false };
 let fullscreen = false, ab = { a: null, b: null };
 let chapters = [], afterOnce = null, pendingSeek = null, statsOn = false, statsT = 0, statsPrev = null;   // MPC-HC style navigation state (session only)
 const freshGeo = () => ({ aspect: "auto", zoom: 100, rotate: 0, flip: false, panX: 0, panY: 0 });
@@ -500,9 +528,10 @@ function writeState(){
   saveTimer = 0;
   {
     const keys = Object.keys(saved.positions);
-    if (keys.length > 300) keys.slice(0, keys.length - 300).forEach(k => delete saved.positions[k]);
+    if (keys.length > 300) keys.slice(0, keys.length - 300).forEach(k => { delete saved.positions[k]; delete saved.lengths[k]; });
+    const keep = settings.resume !== "off";
     const out = { settings, volume: settings.rememberVolume ? saved.volume : 1, muted: settings.rememberVolume && saved.muted,
-                  positions: settings.resume ? saved.positions : {},
+                  positions: keep ? saved.positions : {}, lengths: keep ? saved.lengths : {}, cmds: saved.cmds.slice(0, 8),
                   favorites: saved.favorites, ...(settings.keepRecent ? { recent: saved.recent } : {}) };
     try { host.save(JSON.stringify(out)); } catch {}
   }
@@ -527,9 +556,10 @@ function applyAppearance(){
   root.style.setProperty("--glow", hexA(a, .6 * g)); root.style.setProperty("--glow2", hexA(a, .3 * g)); root.style.setProperty("--glow3", hexA(a, .14 * g));
   document.body.classList.toggle("glow-off", g === 0);
   root.style.setProperty("--font", (UI_FONTS[settings.uiFont] || UI_FONTS.segoe)[1]);
-  const neon = settings.landingStyle === "neon";
-  document.body.classList.toggle("land-neon", neon); document.body.classList.toggle("land-orb", settings.landingStyle === "orb");
-  document.body.classList.toggle("land-simple", !neon && settings.landingStyle !== "orb");
+  const neon = settings.landingStyle === "neon", ls = settings.landingStyle;
+  document.body.classList.toggle("land-neon", neon); document.body.classList.toggle("land-orb", ls === "orb");
+  document.body.classList.toggle("land-aperture", ls === "aperture");
+  document.body.classList.toggle("land-simple", ls === "simple" || !["neon", "orb", "aperture"].includes(ls));
   document.body.classList.toggle("min-view", settings.minimalView);
   document.body.classList.toggle("neon-rainbow", neon && settings.neonColors === "rainbow");
   const [n1, n2, n3] = settings.neonColors === "synthwave" ? ["#ff2bd6", "#7b3cff", "#19e6ff"] : [a, b, hueShift(a, -55)];
@@ -537,6 +567,7 @@ function applyAppearance(){
   const fx = landingFxLevel();
   document.body.classList.toggle("fx-calm", fx === "calm"); document.body.classList.toggle("fx-off", fx === "off");
   stage.classList.toggle("no-title", !settings.showTitle);
+  stage.classList.toggle("no-info", !settings.showInfo);
   stage.classList.toggle("ambient", settings.ambient && list[idx]?.kind === "video");
   $("viz").classList.toggle("radial", settings.vizStyle === "radial");
   const c = settings.ctrl;
@@ -637,8 +668,9 @@ function stop(){
   saveResume();
   idx = -1; v.removeAttribute("src"); v.load(); clearSubs(); clearAB(); pv.removeAttribute("src"); pvFor = null;
   geo = freshGeo(); stage.classList.remove("zoomed"); aspectLock();
-  $("empty").classList.remove("hidden"); stage.classList.remove("is-audio", "ambient"); stage.classList.add("no-media");
-  $("title").textContent = ""; host.title("Lumen"); updatePlayIcon();
+  hideResume(); setBuffering(false); if (S.mini) toggleMini(false);
+  showLanding(); stage.classList.remove("is-audio", "ambient"); stage.classList.add("no-media");
+  $("title").textContent = ""; $("tinfo").innerHTML = ""; infoKey = ""; host.title("Lumen"); updatePlayIcon();
   $("cur").textContent = "0:00"; $("dur").textContent = "0:00"; $("prog").style.width = "0"; $("buf").style.width = "0";
   if (fullscreen) toggleFull(false);
   landingLoop();
@@ -654,14 +686,14 @@ function play(i, autoplay = true){
   idx = i; const it = list[i]; const token = ++loadToken;
   clearSubs(); clearAB(); setChapters([]);
   if (settings.keepRecent && it.path) { saved.recent = [it.path, ...saved.recent.filter(p => p !== it.path)].slice(0, 15); persist(); }
-  geo = freshGeo();
-  $("empty").classList.add("hidden"); stage.classList.remove("no-media");
+  geo = freshGeo(); hideResume(); setBuffering(false); frameReset(it);
+  hideLanding(); stage.classList.remove("no-media");
   stage.classList.toggle("is-audio", it.kind === "audio");
   $("title").textContent = base(it.name); $("aTitle").textContent = base(it.name);
-  $("aSub").textContent = it.path ? it.path.replace(/[\\/][^\\/]+$/, "") : "";
+  $("aSub").textContent = it.path ? it.path.replace(/[\\/][^\\/]+$/, "") : it.stream ? (() => { try { return new URL(it.stream).hostname; } catch { return ""; } })() : "";
   host.title(base(it.name) + " — Lumen");
   pv.removeAttribute("src"); pvFor = null; pvShown = -1;          // seek previews load lazily, on first hover
-  markCurrent(); applyAppearance(); wake();
+  markCurrent(); applyAppearance(); wake(); updateInfo();
   startMedia(it, token, autoplay);
   if (adjOpen()) renderAdj();
 }
@@ -715,9 +747,10 @@ function setRepeat(r){ S.repeat = r; updateToggles(); toast({ off: "Repeat off",
 function setShuffle(on){ S.shuffle = on; rebuildOrder(); updateToggles(); toast(on ? "Shuffle on" : "Shuffle off"); }
 function saveResume(){
   const it = list[idx];
-  if (!settings.resume || !it || !it.path || !isFinite(v.duration) || v.duration < 120) return;
+  if (settings.resume === "off" || !it || !it.path || !isFinite(v.duration) || v.duration < 120) return;
   const t = v.currentTime;
-  if (t > 15 && t < v.duration - 20) saved.positions[it.path] = Math.floor(t); else delete saved.positions[it.path];
+  if (t > 15 && t < v.duration - 20) { saved.positions[it.path] = Math.floor(t); saved.lengths[it.path] = Math.round(v.duration); }
+  else { delete saved.positions[it.path]; delete saved.lengths[it.path]; }
   persist();
 }
 function updatePlayIcon(){
@@ -750,8 +783,12 @@ v.addEventListener("loadedmetadata", () => {
   if (settings.fitOnOpen && it.kind === "video" && !fullscreen) setTimeout(fitWindow, 50);
   refreshAudioTracks();
   if (pendingSeek != null) { const t = pendingSeek; pendingSeek = null; if (t < v.duration - 1) { v.currentTime = t; toast(`Resumed at ${fmt(t)}`); return; } }
-  const r = settings.resume && it.path && saved.positions[it.path];
-  if (r && r < v.duration - 20) { v.currentTime = r; toast(`Resumed at ${fmt(r)}`); }
+  updateInfo();
+  const r = settings.resume !== "off" && it.path && saved.positions[it.path];
+  if (r && r < v.duration - 20) {
+    if (settings.resume === "always") { v.currentTime = r; toast(`Resumed at ${fmt(r)}`); }
+    else offerResume(it, r);
+  }
 });
 v.addEventListener("timeupdate", () => {
   if (ab.a !== null && ab.b !== null && v.currentTime >= ab.b) v.currentTime = ab.a;
@@ -761,11 +798,13 @@ v.addEventListener("timeupdate", () => {
   const p = d ? v.currentTime / d * 100 : 0;
   $("prog").style.width = p + "%"; $("knob").style.left = p + "%";
   if (v.buffered.length && d) $("buf").style.width = v.buffered.end(v.buffered.length - 1) / d * 100 + "%";
+  if (hsegOn) drawHseg();
+  if (chapters.length && chapterAt(v.currentTime) !== infoChap) updateInfo();
 });
 let lastSave = 0;
 v.addEventListener("timeupdate", () => { const n = Date.now(); if (n - lastSave > 10000) { lastSave = n; saveResume(); } });
 v.addEventListener("ended", () => {
-  const it = list[idx]; if (it && it.path) { delete saved.positions[it.path]; persist(); }
+  const it = list[idx]; if (it && it.path) { delete saved.positions[it.path]; delete saved.lengths[it.path]; persist(); }
   if (sleep.mode === "end") { sleepFire(); return; }
   if (S.repeat === "one") { v.currentTime = 0; v.play(); return; }
   if (!settings.autoNext) { updatePlayIcon(); wake(); afterPlayback(); return; }
@@ -774,9 +813,11 @@ v.addEventListener("ended", () => {
 });
 v.addEventListener("error", () => {
   const it = list[idx]; if (!it || !v.getAttribute("src")) return;
-  if (engine === "mpv" && !it.webTried && /\.(mp4|m4v|webm|mkv|mov|mp3|m4a|flac|wav|ogg|opus)$/i.test(it.name)) {   // engine failed: try WebView2
+  setBuffering(false);
+  if (engine === "mpv" && !it.webTried && /\.(mp4|m4v|webm|mkv|mov|mp3|m4a|flac|wav|ogg|opus)(\?|#|$)/i.test(it.stream || it.name)) {   // engine failed: try WebView2
     it.webTried = true; setEngine("web"); vEl.src = it.url; vEl.play().catch(() => {}); return;
   }
+  if (it.stream) { streamFailed(it); it.bad = true; return; }
   const code = v.error && v.error.code;
   toast(code === 4 ? `Can't play "${it.name}" — this format or codec isn't supported` : `Couldn't open "${it.name}"`, true);
   it.bad = true;
@@ -1038,7 +1079,7 @@ const seek = $("seek"); let dragging = false;
 const pv = document.createElement("video"); pv.muted = true; pv.preload = "auto";
 let pvBusy = false, pvNext = null, pvShown = -1, pvFor = null;
 function thumbAt(t){
-  if (!settings.seekPreview || list[idx]?.kind !== "video") return $("tip").classList.remove("thumb");
+  if (!settings.seekPreview || list[idx]?.kind !== "video" || list[idx]?.stream) return $("tip").classList.remove("thumb");
   if (engine === "mpv") return mpvThumbAt(t);
   if (pvFor !== list[idx]) { pvFor = list[idx]; pv.src = list[idx].url; pvBusy = false; }   // first hover: start the preview stream
   t = Math.round(t);
@@ -1068,13 +1109,14 @@ function seekPos(e){ const r = seek.getBoundingClientRect(); return clamp((e.cli
 seek.addEventListener("pointermove", e => {
   const p = seekPos(e), tip = $("tip"), t = p * (v.duration || 0);
   const ch = chapterAt(t);
-  $("tipTime").textContent = fmt(t) + (ch ? `  ·  ${ch.title || "Chapter " + (chapters.indexOf(ch) + 1)}` : "");
+  $("tipChap").textContent = ch ? chapterName(ch) : ""; $("tipTime").textContent = fmt(t);
+  hoverSegment(ch);
   if (isFinite(v.duration)) thumbAt(t);
   const w = seek.clientWidth, half = tip.offsetWidth / 2;
   tip.style.left = clamp(p * w, half, w - half) + "px";
   if (dragging) { $("prog").style.width = p * 100 + "%"; $("knob").style.left = p * 100 + "%"; $("cur").textContent = fmt(t); }
 });
-seek.addEventListener("pointerleave", () => { pvShown = -1; });
+seek.addEventListener("pointerleave", () => { pvShown = -1; hoverSegment(null); });
 seek.addEventListener("pointerdown", e => { if (!isFinite(v.duration)) return; dragging = true; seek.classList.add("drag"); seek.setPointerCapture(e.pointerId); seek.dispatchEvent(new PointerEvent("pointermove", e)); });
 seek.addEventListener("pointerup", e => { if (!dragging) return; dragging = false; seek.classList.remove("drag"); v.currentTime = seekPos(e) * v.duration; });
 
@@ -1099,7 +1141,7 @@ function drawAB(){
    Controls auto-hide (always hides in fullscreen)
    ===================================================================== */
 let idleT = 0, lastPt = { x: -1, y: -1 }, overCtrl = false;
-function busy(){ return menuOpen() || modalOpen() || dragging || $("ccPop").classList.contains("open") || (adjOpen() && overPanel); }
+function busy(){ return menuOpen() || modalOpen() || palOpen() || dragging || $("ccPop").classList.contains("open") || (adjOpen() && overPanel) || !$("resume").hidden; }
 function hideNow(){ if (idx < 0 && !fullscreen) return; stage.classList.add("idle", "hide-cursor"); placeSubs(); }
 function wake(){
   const was = stage.classList.contains("idle");
@@ -1126,12 +1168,15 @@ stage.addEventListener("pointerleave", () => { overCtrl = false; if (!busy() && 
 
 /* mouse actions on the picture */
 let clickT = 0, suppressClick = false;
-v.addEventListener("click", () => {
-  if (suppressClick || settings.mouse.click === "none") return;
+const onPictureClick = e => e.target === vEl || e.target === stage || e.target.id === "amb" || e.target.id === "subLayer";
+stage.addEventListener("click", e => {
+  if (!onPictureClick(e) || idx < 0 || suppressClick || settings.mouse.click === "none") return;
   clearTimeout(clickT); clickT = setTimeout(toggle, settings.mouse.dbl === "none" ? 0 : 220);
 });
-v.addEventListener("dblclick", e => {
+stage.addEventListener("dblclick", e => {
+  if (!onPictureClick(e) || idx < 0) return;
   clearTimeout(clickT); if (suppressClick) return;
+  if (S.mini) { toggleMini(false); return; }
   const d = settings.mouse.dbl;
   if (d === "sides") {
     const r = stage.getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
@@ -1144,7 +1189,7 @@ v.addEventListener("dblclick", e => {
 /* wheel: touchpad pinch (arrives as Ctrl+wheel) zooms, two-finger scroll pans when zoomed or swipes to seek */
 let wheelAcc = 0, swipeAcc = 0, wheelT = 0;
 stage.addEventListener("wheel", e => {
-  if (e.target.closest(".ctrl,.pop,.fpanel,.zoomhud,.empty") || idx < 0) return;
+  if (e.target.closest(".ctrl,.pop,.fpanel,.zoomhud,.empty,.resume") || idx < 0) return;
   e.preventDefault();
   const vid = list[idx].kind === "video", g = settings.gestures;
   const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1, dx = e.deltaX * unit, dy = e.deltaY * unit;
@@ -1223,6 +1268,7 @@ stage.addEventListener("pointercancel", endPointer);
 function toggleFull(force){
   const on = force ?? !fullscreen;
   if (on && idx < 0) return;
+  if (on && S.mini) { toggleMini(false).then(() => toggleFull(true)); return; }   // fullscreen from the mini player: back to the window first
   fullscreen = on;
   host.full(on);
   document.body.classList.toggle("fs", on);
@@ -1578,11 +1624,16 @@ function mediaInfo(){
   if (!it) return openModal("Media information", `<p style="color:var(--dim);padding:16px 0">Nothing is playing.</p>`);
   const ext = (it.name.match(/\.([^.]+)$/) || [, ""])[1].toUpperCase();
   const rows = [
-    ["Title", base(it.name)], ["Location", it.path ? it.path : "Dropped into the window"],
+    ["Title", it.stream && mp.title ? mp.title : base(it.name)], ["Location", it.path ? it.path : it.stream ? it.stream : "Dropped into the window"],
     ["Type", `${it.kind === "audio" ? "Audio" : "Video"} · ${ext}`], ["Size", bytes(it.size)],
     ["Duration", isFinite(v.duration) ? fmt(v.duration) : "—"],
   ];
   if (it.kind === "video") rows.push(["Resolution", v.videoWidth ? `${v.videoWidth} × ${v.videoHeight}` : "—"]);
+  { const f = mediaFacts(); if (f) {
+    if (f.video || f.audio) rows.push(["Codecs", [f.video, f.audio].filter(Boolean).join(" · ")]);
+    if (f.hdr) rows.push(["HDR", hdrLine(f)]);
+    if (f.fps) rows.push(["Frame rate", `${+f.fps.toFixed(3)} fps`]);
+  } }
   rows.push(["Subtitles", subs.length ? subs.map((s, i) => (i === activeSub ? "● " : "") + s.label).join(", ") : "None"]);
   rows.push(["Playback", `${speedLabel(S.speed)} speed · position ${fmt(v.currentTime)}`]);
   rows.push(["Engine", engine === "mpv" ? `Extended engine (libmpv)${it.why ? ` — ${it.why}` : ""}` : "Windows built-in (Edge WebView2)"]);
@@ -1699,8 +1750,8 @@ const ACTIONS = [
   ["Playback", "slower", "Slower", ["["], () => speedStep(-1)],
   ["Playback", "faster", "Faster", ["]"], () => speedStep(1)],
   ["Playback", "speedReset", "Normal speed", ["\\", "Backspace"], () => setSpeed(1)],
-  ["Playback", "frameBack", "Previous frame", [","], () => { if (v.paused && idx >= 0) v.currentTime -= 1/30; }],
-  ["Playback", "frameFwd", "Next frame", ["."], () => { if (v.paused && idx >= 0) v.currentTime += 1/30; }],
+  ["Playback", "frameBack", "Previous frame", [","], () => frameStep(-1)],
+  ["Playback", "frameFwd", "Next frame", ["."], () => frameStep(1)],
   ["Playback", "start", "Go to start", ["Home"], () => { if (idx >= 0) v.currentTime = 0; }],
   ["Playback", "shuffle", "Shuffle", ["S"], () => setShuffle(!S.shuffle)],
   ["Playback", "repeat", "Repeat", ["R"], () => $("bRepeat").click()],
@@ -1747,14 +1798,18 @@ const ACTIONS = [
   ["View", "size50", "Video size 50 %", ["Alt+1"], () => videoSize(.5)],
   ["View", "size100", "Video size 100 %", ["Alt+2"], () => videoSize(1)],
   ["View", "size200", "Video size 200 %", ["Alt+3"], () => videoSize(2)],
+  ["View", "mini", "Mini player", ["Ctrl+M"], () => toggleMini()],
   ["View", "minimal", "Minimal view (hide menu bar)", ["Ctrl+1"], () => { settings.minimalView = !settings.minimalView; applyAppearance(); persist(); toast(settings.minimalView ? "Minimal view — right-click or Alt for menus" : "Menu bar shown"); }],
   ["File", "favAdd", "Add to favorites", ["Ctrl+D"], () => addFavorite()],
   ["File", "savePlaylist", "Save playlist", ["Ctrl+S"], () => savePlaylist()],
   ["Tools", "info", "Media information", ["Ctrl+I"], mediaInfo],
   ["Tools", "settings", "Settings", ["Ctrl+,"], () => settingsModal()],
+  ["Tools", "palette", "Command palette", ["Ctrl+K", "Ctrl+Shift+P"], () => openPalette()],
+  ["Tools", "clip", "Export clip", ["Ctrl+Shift+E"], () => clipModal()],
   ["Tools", "shortcuts", "Shortcut list", ["F1", "?"], shortcutsModal],
   ["File", "open", "Open file", ["Ctrl+O"], openFiles],
   ["File", "openFolder", "Open folder", ["Ctrl+Shift+O"], openFolder],
+  ["File", "openUrl", "Open link", ["Ctrl+U"], () => openUrlModal()],
   ["File", "loadSubs", "Load subtitles", ["Ctrl+L"], loadSubsDialog],
   ["File", "close", "Close", ["Ctrl+W"], () => list.length && clearAll()],
   ["File", "quit", "Exit", ["Ctrl+Q"], () => host.quit()],
@@ -1785,8 +1840,9 @@ function updateTitles(){
   t("bBack", `Back ${settings.skipStep}s`, "skipBack"); t("bFwd", `Forward ${settings.skipStep}s`, "skipFwd");
   t("bMute", "Mute", "mute"); t("bShuffle", "Shuffle", "shuffle"); t("bRepeat", "Repeat", "repeat");
   t("bCC", "Subtitles", "cycleSub"); t("bFull", "Fullscreen", "full"); t("bPin", "Keep on top", "onTop");
-  t("bList", "Playlist", "playlist"); t("bAdjust", "Video & audio adjustments", "adjust");
-  $("emptyKeys").innerHTML = [["toggle","Play/pause"],["full","Fullscreen"],["open","Open"],["settings","Settings"],["adjust","Adjust"],["shortcuts","All shortcuts"]]
+  t("bList", "Playlist", "playlist"); t("bAdjust", "Video & audio adjustments", "adjust"); t("bPal", "Command palette", "palette");
+  t("bMini", S.mini ? "Back to the full window" : "Mini player", "mini");
+  $("emptyKeys").innerHTML = [["palette","Command palette"],["open","Open"],["openUrl","Open link"],["full","Fullscreen"],["settings","Settings"],["shortcuts","All shortcuts"]]
     .map(([id, l]) => `<span>${keyLabel(id).split("+").map(p => `<kbd>${esc(p)}</kbd>`).join("")}${l}</span>`).join("");
 }
 
@@ -1818,7 +1874,7 @@ const SETTINGS_UI = {
   general: [
     ["Session"],
     ["rememberVolume", "toggle", "Remember volume", "Keep the volume level between sessions"],
-    ["resume", "toggle", "Resume where I left off", "Reopening the same long video continues from the last position. Lumen always starts with an empty playlist."],
+    ["resume", "seg", "Continue where I stopped", "For videos over 2 minutes. Ask shows a Resume button when you reopen one; Lumen always starts with an empty playlist.", [["ask","Ask"],["always","Always"],["off","Off"]]],
     ["autoNext", "toggle", "Play next item automatically", "Continue through the playlist when a file ends"],
     ["Playback"],
     ["defaultSpeed", "seg", "Starting speed", "Speed used when Lumen opens", [[0.75,"0.75×"],[1,"1×"],[1.25,"1.25×"],[1.5,"1.5×"],[2,"2×"]]],
@@ -1827,6 +1883,13 @@ const SETTINGS_UI = {
     ["skipStep", "seg", "Skip buttons", "Jump size of the ⟲ ⟳ buttons and J / L", [[5,"5 s"],[10,"10 s"],[15,"15 s"],[30,"30 s"]]],
     ["speedStepMode", "seg", "Speed step", "How [ and ] change the speed", [["preset","Presets"],[.05,"±0.05"],[.1,"±0.1"],[.25,"±0.25"]]],
     ["engine", "seg", "Playback engine", engineNote(), [["auto","Automatic"],["mpv","Always extended"],["web","Built-in only"]]],
+    ["HDR"],
+    ["hdr.tone", "select", "Tone mapping", "How HDR videos are fitted to an ordinary (SDR) screen by the extended engine", [["auto","Automatic (recommended)"],["bt.2390","Balanced (BT.2390)"],["spline","Brighter (spline)"],["hable","Filmic (Hable)"],["reinhard","Soft (Reinhard)"],["clip","Off (clip highlights)"]]],
+    ["hdr.dynamic", "toggle", "Scene-by-scene brightness", "Measures each scene so dark and bright scenes both keep their detail"],
+    ["hdr.output", "toggle", "Real HDR on HDR screens", "When Windows HDR is on, send HDR video to the screen as HDR instead of converting it"],
+    ["Web links"],
+    ["@ytdl"],
+    ["Playlist end"],
     ["afterPlayback", "select", "After playback", "What happens when the playlist ends (Playback → After playback can override it once)", [["nothing","Do nothing"],["nextInFolder","Play the next file in the folder"],["close","Close the file"],["exit","Exit Lumen"]]],
     ["History"],
     ["keepRecent", "toggle", "Keep a list of recent files", "Off keeps Lumen history-free. Lumen still never reopens a file by itself."],
@@ -1842,15 +1905,16 @@ const SETTINGS_UI = {
     ["glow", "seg", "Neon glow", "Light-up effect around buttons, sliders, panels and the seek bar", [["off","Off"],["soft","Soft"],["neon","Neon"]]],
     ["uiFont", "select", "Interface font", "", Object.entries(UI_FONTS).map(([k, [l]]) => [k, l])],
     ["Start screen"],
-    ["landingStyle", "seg", "Style", "Simple is the lightest", [["simple","Simple"],["neon","Neon sign"],["orb","Light orb"]]],
+    ["landingStyle", "seg", "Style", "Aperture: a lens iris that opens onto your video. Simple is the lightest.", [["aperture","Aperture"],["simple","Simple"],["neon","Neon sign"],["orb","Light orb"]]],
     ["neonColors", "seg", "Neon colours", "For the neon sign", [["accent","Accent"],["synthwave","Synthwave"],["rainbow","Colour cycle"]]],
-    ["landingFx", "seg", "Animation", "Self-drawing tubes, flicker, moving grid, light beams and sparks", [["full","Full"],["calm","Calm"],["off","Still"]]],
+    ["landingFx", "seg", "Animation", "Breathing iris and light leaks, or the neon sign's tubes, grid and sparks", [["full","Full"],["calm","Calm"],["off","Still"]]],
     ["gpuFx", "toggle", "GPU effects", "Real bloom, a wet reflective floor, thousands of spark trails and light that follows your cursor (Full animation, neon sign)"],
     ["fxQuality", "seg", "Effects quality", "Auto lowers detail if your graphics can't keep up", [["auto","Auto"],["high","High"],["balanced","Balanced"],["low","Low"]]],
     ["Video"],
     ["ambient", "toggle", "Ambient light", "A soft glow of the picture's colours fills the black bars around the video"],
     ["ambientStrength", "range", "Glow strength", "", { min: 20, max: 100, step: 5, unit: "%" }],
     ["showTitle", "toggle", "Show title over video", "File name in the top-left while controls are visible"],
+    ["showInfo", "toggle", "Show details under the title", "Resolution, HDR, codecs, audio channels, engine and the current chapter"],
     ["minimalView", "toggle", "Minimal view", "Hide the menu bar — menus stay on right-click and Alt (Ctrl+1)"],
     ["seekPreview", "toggle", "Seek bar previews", "Show a thumbnail of the frame when hovering the seek bar"],
     ["Music"],
@@ -1905,12 +1969,15 @@ function engineNote(){
 }
 function settingsModal(tab){
   if (tab) settingsTab = tab;
-  openModal("Settings", `<nav class="stabs">${TABS.map(([k, l, ic]) => `<button data-tab="${k}"><svg><use href="#i-${ic}"/></svg>${l}</button>`).join("")}</nav><div class="spane scroll" id="spane"></div>`,
+  openModal("Settings", `<nav class="stabs"><label class="ssearch"><svg><use href="#i-search"/></svg><input id="sSearch" placeholder="Search settings" autocomplete="off" spellcheck="false" aria-label="Search settings"></label>${TABS.map(([k, l, ic]) => `<button data-tab="${k}"><svg><use href="#i-${ic}"/></svg>${l}</button>`).join("")}</nav><div class="spane scroll" id="spane"></div>`,
     '<button class="btn ghost" id="openAdj">Video &amp; audio adjustments…</button><span class="sp"></span><button class="btn" data-close>Done</button>', { wide: true });
-  $("mBody").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { settingsTab = b.dataset.tab; renderSettings(); });
+  $("mBody").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { $("sSearch").value = ""; settingsTab = b.dataset.tab; renderSettings(); });
   $("openAdj").onclick = () => { closeModal(); toggleAdj("video"); };
+  $("sSearch").oninput = () => refreshSettings();
+  $("sSearch").onkeydown = e => { if (e.key === "Escape" && e.target.value) { e.preventDefault(); e.stopPropagation(); e.target.value = ""; refreshSettings(); } };
   renderSettings();
 }
+function refreshSettings(){ const q = $("sSearch")?.value.trim(); if (q) renderSearch(q); else renderSettings(); }
 function renderSettings(){
   $("mBody").querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === settingsTab));
   const pane = $("spane"); pane.scrollTop = 0;
@@ -1924,6 +1991,7 @@ function settingRow([key, type, label, hint, opts]){
   if (key === "@themes") return `<div class="themes">${Object.entries(THEMES).map(([k, [l, bg, pn, tx]]) => `<button data-theme="${k}" class="${settings.theme === k ? "on" : ""}"><div class="sw4" style="background:${bg}"><i style="top:10px;background:${pn};width:60%"></i><i style="top:24px;background:${pn}"></i><i style="top:38px;background:var(--accent);width:35%"></i></div>${l}</button>`).join("")}</div>`;
   if (key === "@accent") return `<div class="set"><div class="d"><b>Highlight colour</b><small>Buttons, progress bar, glow and visualizer</small></div><div class="ctl sws">${Object.entries(ACCENTS).map(([k, [l, a, b]]) => `<button data-accent="${k}" title="${l}" class="${settings.accent === k ? "on" : ""}" style="background:linear-gradient(145deg,${a},${b})"></button>`).join("")}<input type="color" id="accCustom" value="${settings.accentCustom}" title="Custom colour" class="${settings.accent === "custom" ? "on" : ""}"></div></div>`;
   if (key === "@buttons") return BUTTONS.map(([k, l]) => `<div class="set"><div class="d"><b>${l}</b></div><button class="sw ${settings.ctrl[k] ? "on" : ""}" role="switch" data-k="ctrl.${k}" aria-label="${l}"></button></div>`).join("");
+  if (key === "@ytdl") return `<div class="set ytdl-row"><div class="d"><b>yt-dlp helper</b><small id="ytdlNote">${hasHost ? "Checking…" : "Available in the Windows app"}</small></div><div class="ctl" id="ytdlCtl"></div></div>`;
   if (key === "@subpreview") return `<div class="subprev" id="subPrev"><span class="lbl">Preview</span><div class="sublayer" id="prevLayer"><div class="cue"><span>The quick brown fox jumps\nover the lazy dog.</span></div></div></div>`;
   if (!type) return `<div class="sec">${key}</div>`;
   const val = getPath(settings, key);
@@ -1938,7 +2006,9 @@ function settingRow([key, type, label, hint, opts]){
 function changeSetting(k, val){
   setPath(settings, k, val); persist();
   if (k === "subsAuto" || k === "subLang") { userPickedSub = false; autoPick(); }
-  if (k === "resume" && !val) saved.positions = {};
+  if (k === "resume" && val === "off") { saved.positions = {}; saved.lengths = {}; hideResume(); }
+  if (k.startsWith("hdr.") && engine === "mpv") mpvHdr();
+  if (k === "showInfo") updateInfo();
   if (k === "keepRecent" && !val) saved.recent = [];
   if (k === "engine" && idx >= 0 && list[idx].path) { pendingSeek = v.currentTime; const wasPaused = v.paused; play(idx, !wasPaused); }
   if (k === "defaultSpeed") setSpeed(val, true);
@@ -1959,8 +2029,9 @@ function wireSettings(pane){
     r.nextElementSibling.textContent = r.value + (def?.[4]?.unit ?? ""); changeSetting(r.dataset.k, +r.value);
   });
   pane.querySelectorAll("input[type=color][data-k]").forEach(c => c.oninput = () => { c.parentElement.querySelectorAll("button").forEach(x => x.classList.remove("on")); changeSetting(c.dataset.k, c.value); });
-  pane.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { settings.theme = b.dataset.theme; applyAppearance(); persist(); renderSettings(); });
-  pane.querySelectorAll("[data-accent]").forEach(b => b.onclick = () => { settings.accent = b.dataset.accent; applyAll(); persist(); renderSettings(); });
+  pane.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { settings.theme = b.dataset.theme; applyAppearance(); persist(); refreshSettings(); });
+  pane.querySelectorAll("[data-accent]").forEach(b => b.onclick = () => { settings.accent = b.dataset.accent; applyAll(); persist(); refreshSettings(); });
+  if (pane.querySelector("#ytdlCtl")) fillYtdl();
   const cc = pane.querySelector("#accCustom");
   if (cc) cc.oninput = () => { settings.accent = "custom"; settings.accentCustom = cc.value; applyAll(); persist(); pane.querySelectorAll("[data-accent]").forEach(x => x.classList.remove("on")); };
 }
@@ -2050,9 +2121,10 @@ function menus(){
     { id: "file", label: "File", key: "f", items: [
       { label: "Open file…", k: k("open"), act: openFiles },
       { label: "Open folder…", k: k("openFolder"), act: openFolder },
+      { label: "Open link…", k: k("openUrl"), act: () => openUrlModal() },
       { label: "Add to playlist…", act: addFiles },
       { label: "Load subtitle file…", k: k("loadSubs"), act: loadSubsDialog, off: !vid },
-      { label: "Save playlist…", k: k("savePlaylist"), act: savePlaylist, off: !list.some(i => i.path) },
+      { label: "Save playlist…", k: k("savePlaylist"), act: savePlaylist, off: !list.some(i => i.path || i.stream) },
       "-",
       ...(settings.keepRecent ? [{ label: "Recent files", sub: recentItems() }] : []),
       { label: "Favorites", sub: favoriteItems() },
@@ -2069,6 +2141,8 @@ function menus(){
       { label: "Next", k: k("next"), act: () => step(1), off: !has },
       { label: `Jump back ${settings.skipStep} s`, k: k("skipBack"), act: () => seekBy(-settings.skipStep), off: !has },
       { label: `Jump forward ${settings.skipStep} s`, k: k("skipFwd"), act: () => seekBy(settings.skipStep), off: !has },
+      { label: "Previous frame", k: k("frameBack"), act: () => frameStep(-1), off: !vid },
+      { label: "Next frame", k: k("frameFwd"), act: () => frameStep(1), off: !vid },
       "-",
       { label: "Speed", sub: SPEEDS.map(x => ({ label: x === 1 ? "Normal" : speedLabel(x), radio: S.speed === x, act: () => setSpeed(x) })) },
       { label: "Shuffle", k: k("shuffle"), check: S.shuffle, act: () => setShuffle(!S.shuffle) },
@@ -2084,6 +2158,7 @@ function menus(){
     { id: "view", label: "View", key: "v", items: [
       { label: "Fullscreen", k: k("full"), act: () => toggleFull(), off: !has },
       { label: "Fit window to video", k: k("fitWindow"), act: fitWindow, off: !vid },
+      { label: S.mini ? "Leave mini player" : "Mini player", k: k("mini"), check: S.mini, act: () => toggleMini(), off: !has },
       { label: "Video size", sub: [[.5, "50 %", "size50"], [1, "100 %", "size100"], [2, "200 %", "size200"]].map(([z, l, a]) => ({ label: l, k: k(a), act: () => videoSize(z) })), off: !vid },
       { label: "Minimal view", k: k("minimal"), check: settings.minimalView, act: ACT.minimal.fn },
       { label: "Statistics", k: k("stats"), check: statsOn, act: () => toggleStats() },
@@ -2122,8 +2197,11 @@ function menus(){
       { label: "Media information…", k: k("info"), act: mediaInfo },
       "-",
       { label: "Take snapshot", k: k("snapshot"), act: snapshot, off: !vid },
-      { label: "Save thumbnails…", k: k("thumbs"), act: () => thumbsModal(), off: !vid },
+      { label: "Save thumbnails…", k: k("thumbs"), act: () => thumbsModal(), off: !vid || !!list[idx]?.stream },
+      { label: "Export clip…", k: k("clip"), act: () => clipModal(), off: !has || !list[idx]?.path },
       { label: "Open snapshots folder", act: () => host.snapDir() },
+      "-",
+      { label: "Command palette…", k: k("palette"), act: () => openPalette() },
     ]},
     { id: "help", label: "Help", key: "h", items: [
       { label: "Keyboard shortcuts", k: k("shortcuts"), act: shortcutsModal },
@@ -2224,7 +2302,14 @@ $("bCC").onclick = ccPop;
 $("bSpeed").onclick = e => { const i = SPEEDS.indexOf(S.speed); setSpeed(e.shiftKey ? 1 : SPEEDS[(i + 1) % SPEEDS.length]); };
 $("bSpeed").oncontextmenu = e => { e.preventDefault(); setSpeed(1); };
 $("time").onclick = () => { settings.ctrl.timeMode = settings.ctrl.timeMode === "total" ? "remaining" : "total"; updateTime(); persist(); };
-$("emptyOpen").onclick = openFiles; $("emptyFolder").onclick = openFolder;
+$("emptyOpen").onclick = openFiles; $("emptyFolder").onclick = openFolder; $("emptyLink").onclick = () => openUrlModal();
+$("bPal").onclick = () => openPalette(); $("bMini").onclick = () => toggleMini();
+$("iris").onclick = async () => {
+  const ir = $("iris"); ir.classList.add("peek");
+  const items = await host.dialog("files") || [];
+  ir.classList.remove("peek");
+  if (items.length) { if (items.some(i => i.kind !== "sub")) clearAll(); add(items, true); }
+};
 $("emblem").onclick = () => { if (NeonGL.running) NeonGL.surge(); const e2 = $("emblem"); e2.classList.remove("surge"); void e2.offsetWidth; e2.classList.add("surge"); setTimeout(() => e2.classList.remove("surge"), 600); setTimeout(openFiles, 160); };
 $("smark").onclick = () => openFiles();
 $("orb").onclick = () => { const o = $("orb"); o.classList.remove("burst"); void o.offsetWidth; o.classList.add("burst"); setTimeout(() => o.classList.remove("burst"), 1100); setTimeout(openFiles, 180); };
@@ -2238,8 +2323,16 @@ window.addEventListener("keydown", e => {
   if (recording) return recordKey(e);
   const k = e.key, c = e.ctrlKey || e.metaKey, lk = k.length === 1 ? k.toLowerCase() : k;
   document.body.classList.toggle("alt", e.altKey && !c);
+  if (palOpen()) return;                                        // the palette's own input handles keys
   if (openMenu && menuKey(e)) return;
-  if (modalOpen()) { if (k === "Escape") { e.preventDefault(); closeModal(); } return; }
+  if (modalOpen()) {
+    const ss = $("sSearch");
+    if (ss && e.target !== ss && ((c && lk === "f") || (k.length === 1 && !c && !e.altKey && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)))) {
+      e.preventDefault(); ss.focus(); if (!c) { ss.value += k; refreshSettings(); } return;    // typing in Settings searches it
+    }
+    if (k === "Escape") { e.preventDefault(); closeModal(); } return;
+  }
+  if (!$("resume").hidden && (k === "Enter" || k === "Escape") && !c && !e.shiftKey && !e.altKey) { e.preventDefault(); k === "Enter" ? acceptResume() : hideResume(); return; }
   if ((e.target.tagName === "INPUT" && e.target.type !== "range") || e.target.tagName === "SELECT") return;
   if (e.altKey && !c) {
     const m = menus().find(m => m.key === lk);
@@ -2247,7 +2340,7 @@ window.addEventListener("keydown", e => {
     if (!/^[0-9]$/.test(k)) return;                 // Alt+1/2/3: video size presets
   }
   if (k === "Escape") {
-    if (adjOpen()) toggleAdj(); else if (fullscreen) toggleFull(false);
+    if (adjOpen()) toggleAdj(); else if (fullscreen) toggleFull(false); else if (S.mini) toggleMini(false);
     $("ccPop").classList.remove("open"); return;
   }
   if (!c && !e.shiftKey && !e.altKey && /^[0-9]$/.test(k) && isFinite(v.duration)) { v.currentTime = v.duration * (+k / 10); return; }
@@ -2255,7 +2348,7 @@ window.addEventListener("keydown", e => {
   if (id) {
     if (e.target.type === "range" && /Arrow/.test(combo)) return;   // let sliders use the arrow keys
     e.preventDefault(); ACT[id].fn(); if (!fullscreen) wake();
-  } else if (c) e.preventDefault();
+  } else if (c && !["v", "c", "x", "a"].includes(lk)) e.preventDefault();     // Ctrl+V pastes links (see the paste handler)
 });
 window.addEventListener("keyup", e => { if (e.key === "Alt") document.body.classList.remove("alt"); });
 window.addEventListener("beforeunload", () => { saveResume(); flushState(); });
@@ -2275,10 +2368,12 @@ window.addEventListener("pagehide", flushState);
         if (old.subSize && !old.sub) old.sub = { size: { s: 80, m: 100, l: 125, xl: 155 }[old.subSize] || 100, bg: old.subBg ? 60 : 0 };   // 1.1 → 1.2
         if (!old.v || old.v < 2) { old.landingStyle = "simple"; old.v = 2; }                                                           // 1.6: lighter start screen
         if (old.v < 3) { old.glow = "off"; old.v = 3; }                                                                                  // 1.6.1: neon glow off by default
+        if (old.v < 4) { old.landingStyle = "aperture"; old.resume = old.resume === true ? "always" : "ask"; old.v = 4; }                  // 2.0: Aperture, resume prompt
         settings = merge(DEFAULTS, old);
       }
       if (settings.rememberVolume && typeof st.volume === "number") { saved.volume = st.volume; saved.muted = !!st.muted; }
-      if (settings.resume && isObj(st.positions)) saved.positions = st.positions;
+      if (settings.resume !== "off" && isObj(st.positions)) { saved.positions = st.positions; if (isObj(st.lengths)) saved.lengths = st.lengths; }
+      if (Array.isArray(st.cmds)) saved.cmds = st.cmds.filter(x => typeof x === "string").slice(0, 8);
       if (Array.isArray(st.favorites)) saved.favorites = st.favorites.filter(f => f && typeof f.path === "string").slice(0, 200);
       if (settings.keepRecent && Array.isArray(st.recent)) saved.recent = st.recent.filter(r => typeof r === "string").slice(0, 15);
     }
@@ -2286,7 +2381,7 @@ window.addEventListener("pagehide", flushState);
   rebuildKeys();
   setSpeed(settings.defaultSpeed, true);
   v.volume = saved.volume; v.muted = saved.muted; $("volume").value = saved.volume; updateVolIcon();
-  applyAll(); updateToggles(); renderList();
+  applyAll(); updateToggles(); renderList(); renderContinue();
   const args = await argsP || [];
   if (args.length) add(args, true);
   persist();      // rewrites state without any old playlist data
@@ -2299,12 +2394,31 @@ window.addEventListener("pagehide", flushState);
    statistics, favorites, recent files, thumbnails, after playback, sizes
    ===================================================================== */
 // ---- chapters ----
+// Chapters split the seek bar into segments with small gaps; the one under the pointer lifts.
 function setChapters(chs){
-  chapters = (chs || []).filter(c => isFinite(c.start));
-  const host2 = $("chapMarks"); host2.innerHTML = "";
-  const d = v.duration;
-  if (!chapters.length || !isFinite(d)) return;
-  for (const c of chapters) if (c.start > .5 && c.start < d - .5) { const m = document.createElement("i"); m.style.left = c.start / d * 100 + "%"; host2.appendChild(m); }
+  chapters = (chs || []).filter(c => isFinite(c.start)).sort((a, b) => a.start - b.start);
+  $("chapMarks").innerHTML = "";
+  const rail = seek.querySelector(".rail"), d = v.duration;
+  const cuts = isFinite(d) ? chapters.filter(c => c.start > .5 && c.start < d - .5).map(c => c.start / d * 100) : [];
+  rail.classList.toggle("segmented", cuts.length > 0);
+  if (!cuts.length) { rail.style.removeProperty("--segMask"); updateInfo(); return; }
+  const g = ["#000 0"];
+  for (const p of cuts) g.push(`#000 calc(${p}% - 1.5px)`, `transparent calc(${p}% - 1.5px)`, `transparent calc(${p}% + 1.5px)`, `#000 calc(${p}% + 1.5px)`);
+  g.push("#000 100%");
+  rail.style.setProperty("--segMask", `linear-gradient(90deg,${g.join(",")})`);
+  updateInfo();
+}
+let hsegOn = null;
+function hoverSegment(ch){
+  if (!ch || !seek.querySelector(".rail.segmented") || !isFinite(v.duration)) { hsegOn = null; seek.classList.remove("on-seg"); return; }
+  hsegOn = ch; seek.classList.add("on-seg"); drawHseg();
+}
+function drawHseg(){
+  const d = v.duration, i = chapters.indexOf(hsegOn); if (i < 0 || !isFinite(d)) return;
+  const a = Math.max(0, hsegOn.start), b = Math.min(d, chapters[i + 1] ? chapters[i + 1].start : d);
+  const el = $("hseg"), gap = a > .5 ? 1.5 : 0, gap2 = b < d - .5 ? 1.5 : 0;
+  el.style.left = `calc(${a / d * 100}% + ${gap}px)`; el.style.width = `calc(${(b - a) / d * 100}% - ${gap + gap2}px)`;
+  $("hsegFill").style.width = clamp((v.currentTime - a) / Math.max(.001, b - a), 0, 1) * 100 + "%";
 }
 async function loadChapters(it, token){
   if (!it.path || !MATROSKA.test(it.name)) return;
@@ -2439,6 +2553,7 @@ function renderStats(){
     ...(geo.zoom > 100.5 || geo.aspect !== "auto" ? [["Picture", `${geo.aspect === "auto" ? "original aspect" : geo.aspect} · zoom ${Math.round(geo.zoom)}%`]] : []),
     ["Engine", engine === "mpv" ? `libmpv (extended engine)${mpvStats.hw ? ` · ${mpvStats.hw}` : ""}` : "Microsoft Edge WebView2 · hardware decoding"],
     ...(engine === "mpv" ? [["Codecs", [mpvStats.vc, mpvStats.ac].filter(Boolean).join(" · ") || "—"], ...(it?.why ? [["Why", it.why]] : [])] : []),
+    ...((f => f && f.hdr ? [["HDR", hdrLine(f)]] : [])(it && mediaFacts())),
   ];
   $("statsBody").innerHTML = rows.map(([k2, x]) => `<div><span>${esc(k2)}</span><b>${esc(x)}</b></div>`).join("");
 }
@@ -2485,9 +2600,9 @@ function recentItems(){
 
 // ---- playlists (.m3u8) ----
 async function savePlaylist(){
-  const items = list.filter(i => i.path);
-  if (!items.length) return toast("Only files opened from disk can go in a saved playlist", true);
-  const text = "#EXTM3U\n" + items.map(i => `#EXTINF:${Math.round(i.dur || -1)},${base(i.name)}\n${i.path}`).join("\n") + "\n";
+  const items = list.filter(i => i.path || i.stream);
+  if (!items.length) return toast("Only files opened from disk and links can go in a saved playlist", true);
+  const text = "#EXTM3U\n" + items.map(i => `#EXTINF:${Math.round(i.dur || -1)},${base(i.name)}\n${i.path || i.stream}`).join("\n") + "\n";
   const r = await host.dialog("saveplaylist:" + text);
   if (r) toast(`Playlist saved${typeof r === "string" ? `: ${r}` : ""}`);
 }
@@ -2650,11 +2765,13 @@ function ctxItems(){
     ...(has ? [{ label: "Previous", k: k("prevSmart"), act: navPrev }, { label: "Next", k: k("nextSmart"), act: navNext }, "-"] : []),
     { label: "Open file…", k: k("open"), act: openFiles },
     { label: "Open folder…", k: k("openFolder"), act: openFolder },
+    { label: "Open link…", k: k("openUrl"), act: () => openUrlModal() },
     ...(settings.keepRecent ? [{ label: "Recent files", sub: recentItems() }] : []),
     { label: "Favorites", sub: favoriteItems() },
     ...playing,
     "-",
     { label: "Fullscreen", k: k("full"), check: fullscreen, act: () => toggleFull(), off: !has },
+    { label: "Mini player", k: k("mini"), check: S.mini, act: () => toggleMini(), off: !has },
     { label: "Always on top", k: k("onTop"), check: S.onTop, act: () => setOnTop(!S.onTop) },
     { label: "Playlist", k: k("playlist"), check: S.listOpen, act: () => $("bList").click() },
     { label: "Minimal view", k: k("minimal"), check: settings.minimalView, act: ACT.minimal.fn },
@@ -2664,8 +2781,10 @@ function ctxItems(){
       { label: "Statistics", k: k("stats"), check: statsOn, act: () => toggleStats() },
       { label: "Go to…", k: k("goTo"), act: goToModal, off: !has },
       { label: "Take snapshot", k: k("snapshot"), act: snapshot, off: !vid },
-      { label: "Save thumbnails…", k: k("thumbs"), act: thumbsModal, off: !vid },
+      { label: "Save thumbnails…", k: k("thumbs"), act: thumbsModal, off: !vid || !!it?.stream },
+      { label: "Export clip…", k: k("clip"), act: () => clipModal(), off: !it?.path },
       { label: "Media information…", k: k("info"), act: mediaInfo, off: !has },
+      { label: "Command palette…", k: k("palette"), act: () => openPalette() },
       "-",
       { label: "After playback", sub: afterItems() },
     ] },
@@ -2827,7 +2946,7 @@ function landingLoop(){
     c.getContext("2d").clearRect(0, 0, c.width, c.height); return;
   }
   stopGL();                                         // hidden, Calm/Still, orb style or no WebGL2 → CSS version, GPU memory freed
-  if (!visible || landingFxLevel() !== "full" || settings.landingStyle === "simple") { c.getContext("2d").clearRect(0, 0, c.width, c.height); return; }
+  if (!visible || landingFxLevel() !== "full" || settings.landingStyle === "simple" || settings.landingStyle === "aperture") { c.getContext("2d").clearRect(0, 0, c.width, c.height); return; }
   buildMote();
   if (!motes.length) motes = Array.from({ length: 46 }, () => ({ x: Math.random(), y: Math.random(), r: 2 + Math.random() * 5, s: .00025 + Math.random() * .0007, p: Math.random() * 6.28, w: .3 + Math.random() * .7 }));
   const frame = t => {
@@ -2859,5 +2978,666 @@ $("ver").textContent = "v" + VERSION;
 // Rainbow mode recolours the motes each frame from the animated CSS colour
 setInterval(() => { if (document.body.classList.contains("neon-rainbow") && !document.body.classList.contains("gl-sign") && !$("empty").classList.contains("hidden")) moteColor = ""; }, 400);
 
-window.__lumen = { gl: () => NeonGL.stats(), glOn: () => NeonGL.running, get settings(){ return settings; }, get geo(){ return geo; }, get pic(){ return pic; }, get box(){ return box; }, zoomAt: (...a) => zoomAt(...a), get subs(){ return subs; }, get AG(){ return AG; }, keyMap: () => keyMap, media: v, get subs2(){ return subs; }, applyVideoFilter: () => applyVideoFilter(), applyAudio: () => applyAudio(), engine: () => engine, get chapters(){ return chapters; }, get saved(){ return saved; }, get list(){ return list; }, get idx(){ return idx; }, afterPlayback: () => afterPlayback(), dragPos };
+/* =====================================================================
+   2.0 — Aperture start screen
+   ===================================================================== */
+function buildIris(){
+  const svg = $("irisSvg"); if (!svg || svg.childElementCount) return;
+  const blades = [], edges = [];
+  for (let k = 0; k < 8; k++) {
+    blades.push(`<g transform="rotate(${k * 45})"><path class="bl" d="M-62 0H232V-252H-62Z"/></g>`);
+    edges.push(`<g transform="rotate(${k * 45})"><line class="be2" x1="0" y1="0" x2="240" y2="0"/><line class="be" x1="0" y1="0" x2="240" y2="0"/></g>`);
+  }
+  const fs = ["1.4", "2", "2.8", "4", "5.6", "8", "11", "16", "22"].map(x => "ƒ/" + x);
+  svg.innerHTML = `<defs>
+      <radialGradient id="irLight" cx="0" cy="0" r="64" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:#fff8ea"/><stop offset=".24" style="stop-color:#ffdca6"/><stop offset=".55" style="stop-color:var(--accent)"/><stop offset="1" style="stop-color:var(--accent2);stop-opacity:0"/></radialGradient>
+      <radialGradient id="irShade" cx="0" cy="0" r="92" gradientUnits="userSpaceOnUse"><stop offset=".3" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></radialGradient>
+      <linearGradient id="irSheen" x1="-92" y1="-92" x2="92" y2="92" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".07"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".03"/></linearGradient>
+      <linearGradient id="irBarrel" x1="-100" y1="-100" x2="100" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#34322e"/><stop offset=".5" stop-color="#121214"/><stop offset="1" stop-color="#26241f"/></linearGradient>
+      <linearGradient id="irGlint" x1="-80" y1="-80" x2="10" y2="10" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <clipPath id="irClip"><circle r="92"/></clipPath>
+      <path id="irArc" d="M0-103.5A103.5 103.5 0 1 1-.01-103.5"/>
+    </defs>
+    <circle class="body" r="111"/>
+    <circle class="barrel" r="101"/>
+    <g class="ring"><g class="ring2"><circle class="ticks" r="96.2" pathLength="360" stroke-dasharray=".6 4.4"/>
+      <text class="fs"><textPath href="#irArc" textLength="645" lengthAdjust="spacing">${fs.join("  ·  ")}  ·</textPath></text></g></g>
+    <circle class="glow" r="64" fill="url(#irLight)"/>
+    <path class="ply" d="M-7-10 12 0-7 10Z"/>
+    <g clip-path="url(#irClip)"><g>${blades.join("")}</g><circle r="92" fill="url(#irShade)"/><circle r="92" fill="url(#irSheen)"/><g>${edges.join("")}</g></g>
+    <circle class="rim" r="92"/>
+    <circle class="glint" r="86" pathLength="100" stroke-dasharray="10 90" transform="rotate(198)"/>`;
+}
+function grainTile(){
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const g = c.getContext("2d"), im = g.createImageData(128, 128);
+  for (let i = 0; i < im.data.length; i += 4) { const x = Math.random() * 255 | 0; im.data[i] = im.data[i + 1] = im.data[i + 2] = x; im.data[i + 3] = 255; }
+  g.putImageData(im, 0, 0); return c.toDataURL("image/png");
+}
+buildIris();
+try { $("empty").style.setProperty("--grain", `url(${grainTile()})`); } catch {}
+
+// A file is starting: the iris swings wide open and the picture appears through it.
+let revealT = 0, revealWait = null, landJustShown = 0;
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+function hideLanding(){
+  const e = $("empty");
+  if (landJustShown) {                                        // going straight from one file to the next: no start screen in between
+    cancelAnimationFrame(landJustShown); landJustShown = 0;
+    e.classList.remove("opening", "reveal"); e.classList.add("hidden"); landingLoop(); return;
+  }
+  if (e.classList.contains("hidden") || e.classList.contains("opening")) return;
+  if (settings.landingStyle !== "aperture" || landingFxLevel() === "off" || reducedMotion()) { e.classList.add("hidden"); landingLoop(); return; }
+  e.classList.add("opening");
+  const t0 = performance.now();
+  const go = () => {
+    if (revealWait) { revealWait(); revealWait = null; }
+    if (!e.classList.contains("opening") || e.classList.contains("reveal")) return;
+    const wait = 320 - (performance.now() - t0);                 // let the blades start opening first
+    if (wait > 0) { revealT = setTimeout(go, wait); return; }
+    const ir = $("iris").getBoundingClientRect(), r = e.getBoundingClientRect();
+    if (!r.width || !ir.width) return finishReveal();
+    const cx = ir.left + ir.width / 2 - r.left, cy = ir.top + ir.height / 2 - r.top;
+    e.style.setProperty("--rx", cx + "px"); e.style.setProperty("--ry", cy + "px");
+    e.style.setProperty("--r0", ir.width * .36 + "px");
+    e.style.setProperty("--r1", Math.hypot(Math.max(cx, r.width - cx), Math.max(cy, r.height - cy)) + 6 + "px");
+    e.classList.add("reveal");
+    clearTimeout(revealT); revealT = setTimeout(finishReveal, 780);
+  };
+  // wait for the first frame (at most ~1.1 s) so there is a picture to reveal
+  const fns = ["loadeddata", "playing", "error"].map(n => { const f = () => go(); v.addEventListener(n, f); return [n, f]; });
+  const t = setTimeout(go, 1100);
+  revealWait = () => { fns.forEach(([n, f]) => v.removeEventListener(n, f)); clearTimeout(t); };
+}
+function finishReveal(){
+  const e = $("empty"); clearTimeout(revealT);
+  if (revealWait) { revealWait(); revealWait = null; }
+  e.classList.remove("opening", "reveal"); e.classList.add("hidden"); landingLoop();
+}
+// Back to the start screen: the iris closes to its resting breath.
+function showLanding(){
+  const e = $("empty");
+  clearTimeout(revealT); if (revealWait) { revealWait(); revealWait = null; }
+  const was = e.classList.contains("hidden") || e.classList.contains("opening");
+  e.classList.remove("reveal");
+  renderContinue();
+  if (!was) return landingLoop();
+  e.classList.add("opening"); e.classList.remove("hidden");
+  void getComputedStyle($("iris")).getPropertyValue("--ax");            // start from wide open…
+  landJustShown = requestAnimationFrame(() => { landJustShown = requestAnimationFrame(() => { landJustShown = 0; e.classList.remove("opening"); }); });   // …and close
+  landingLoop();
+}
+// "Continue" chips: only with Recent files turned on (Lumen is history-free otherwise)
+function renderContinue(){
+  const el = $("cont"); if (!el) return;
+  if (!settings.keepRecent || !saved.recent.length) { el.innerHTML = ""; return; }
+  el.innerHTML = saved.recent.slice(0, 3).map((p2, i) => {
+    const pos = saved.positions[p2], len = saved.lengths[p2], name = base(p2.split(/[\\/]/).pop());
+    const pct = pos && len ? Math.round(pos / len * 100) : 0;
+    return `<button data-c="${i}" title="${esc(p2)}"><span class="pr" style="--p:${pct}"><svg><use href="#i-play"/></svg></span><b>${esc(name)}</b>${pos ? `<span>${fmt(pos)}</span>` : ""}</button>`;
+  }).join("");
+  el.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { const p2 = saved.recent[+b.dataset.c]; openPaths([p2], saved.positions[p2] || 0); });
+}
+
+/* =====================================================================
+   Info strip under the title: resolution, HDR, codecs, channels, engine
+   ===================================================================== */
+const CODEC = { h264: "H.264", hevc: "HEVC", av1: "AV1", vp9: "VP9", vp8: "VP8", mpeg4: "MPEG-4", mpeg2video: "MPEG-2", mpeg1video: "MPEG-1", vc1: "VC-1",
+  wmv3: "WMV", wmv2: "WMV", wmv1: "WMV", msmpeg4v3: "DivX 3", theora: "Theora", prores: "ProRes", mjpeg: "MJPEG", h263: "H.263", rv40: "RealVideo",
+  aac: "AAC", ac3: "AC-3", eac3: "E-AC-3", dts: "DTS", truehd: "TrueHD", mlp: "MLP", flac: "FLAC", opus: "Opus", mp3: "MP3", mp2: "MP2",
+  vorbis: "Vorbis", alac: "ALAC", wmav2: "WMA", wmapro: "WMA Pro", wmalossless: "WMA Lossless", ape: "APE", wavpack: "WavPack", dsd_lsbf: "DSD", dsd_msbf: "DSD" };
+const codecName = c => !c ? "" : CODEC[c] || (/^pcm_/.test(c) ? "PCM" : String(c).toUpperCase());
+const chLabel = n => ({ 1: "mono", 2: "stereo", 6: "5.1", 7: "6.1", 8: "7.1" })[n] || (n ? n + "ch" : "");
+function resLabel(w, h){
+  if (!w || !h) return "";
+  if (w >= 3800 || h >= 2100) return "4K"; if (w >= 2500 || h >= 1400) return "1440p"; if (w >= 1900 || h >= 1060) return "1080p";
+  if (w >= 1270 || h >= 710) return "720p"; return Math.min(w, h) + "p";
+}
+function mediaFacts(){
+  const it = list[idx]; if (!it) return null;
+  const f = { res: "", video: "", audio: "", hdr: "", fps: 0, engine: engine === "mpv" ? "Extended engine" : "Built-in", live: false };
+  if (it.kind === "video" && v.videoWidth) f.res = resLabel(v.videoWidth, v.videoHeight);
+  if (engine === "mpv") {
+    const vt = mp.tracks.find(t => t.type === "video" && t.selected && !t.albumart), at = mp.tracks.find(t => t.type === "audio" && t.selected);
+    if (vt) { f.video = codecName(vt.codec); f.fps = vt["demux-fps"] || 0; }
+    if (at) f.audio = [codecName(at.codec), chLabel(at["demux-channel-count"])].filter(Boolean).join(" ");
+    f.hdr = mp.gamma === "pq" ? (it.probe?.hdr === "Dolby Vision" ? "Dolby Vision" : "HDR10") : mp.gamma === "hlg" ? "HLG" : "";
+  } else if (it.probe) { f.video = it.probe.video || ""; f.audio = it.probe.audio || ""; f.hdr = it.probe.hdr || ""; f.fps = it.probe.fps || 0; }
+  f.live = !!it.stream && mp.loaded && !isFinite(v.duration);
+  return f;
+}
+const TONE = { auto: "automatic", "bt.2390": "BT.2390", spline: "spline", hable: "Hable", reinhard: "Reinhard", clip: "clipped" };
+function hdrLine(f){
+  if (engine !== "mpv") return `${f.hdr} · shown by Windows' built-in player`;
+  return mp.tgamma === "pq" || mp.tgamma === "hlg" ? `${f.hdr} · sent to your HDR screen as HDR` : `${f.hdr} · tone-mapped for this screen (${TONE[settings.hdr.tone] || settings.hdr.tone})`;
+}
+let infoKey = "", infoChap = null;
+function updateInfo(){
+  const el = $("tinfo"), it = list[idx], f = settings.showInfo && it ? mediaFacts() : null;
+  infoChap = chapters.length ? chapterAt(v.currentTime) : null;
+  if (!f) { if (infoKey) { el.innerHTML = ""; infoKey = ""; } return; }
+  const parts = [];
+  if (f.live) parts.push(`<span class="live">LIVE</span>`);
+  if (f.res) parts.push(`<span title="${v.videoWidth} × ${v.videoHeight}">${f.res}</span>`);
+  if (f.hdr) parts.push(`<span class="hdr">${esc(f.hdr)}</span>`);
+  if (f.video) parts.push(`<span>${esc(f.video)}${f.fps ? ` · ${+(+f.fps).toFixed(2)} fps` : ""}</span>`);
+  if (f.audio) parts.push(`<span>${esc(f.audio)}</span>`);
+  parts.push(`<span class="eng" title="${esc(engine === "mpv" ? "libmpv + FFmpeg" + (it.why ? " · " + it.why : "") : "Microsoft Edge WebView2")}">${f.engine}</span>`);
+  if (list.length > 1) parts.push(`<span>${idx + 1} / ${list.length}</span>`);
+  if (infoChap) parts.push(`<span class="ch">${esc(chapterName(infoChap))}</span>`);
+  const html = parts.join("");
+  if (html !== infoKey) { infoKey = html; el.innerHTML = html; }
+}
+v.addEventListener("resize", () => updateInfo());
+
+/* =====================================================================
+   Frame-by-frame stepping (. and ,)
+   ===================================================================== */
+let frameDur = 0, lastVF = null;
+function frameReset(it){ lastVF = null; frameDur = it && it.probe && it.probe.fps ? 1 / it.probe.fps : 0; }
+if (vEl.requestVideoFrameCallback) {                        // learn the real frame length and the shown frame's time
+  const onFrame = (now, md) => {
+    if (lastVF && md.presentedFrames - lastVF.n === 1) { const d = md.mediaTime - lastVF.t; if (d > .004 && d < .25) frameDur = frameDur ? frameDur * .85 + d * .15 : d; }
+    lastVF = { t: md.mediaTime, n: md.presentedFrames };
+    vEl.requestVideoFrameCallback(onFrame);
+  };
+  vEl.requestVideoFrameCallback(onFrame);
+}
+const fmtMs = t => fmt(t) + "." + String(Math.floor((t % 1) * 1000)).padStart(3, "0");
+function frameStep(dir){
+  const it = list[idx];
+  if (!it || it.kind !== "video" || !isFinite(v.duration)) return;
+  if (engine === "mpv") {
+    mpvHost.cmd(dir > 0 ? "frame-step" : "frame-back-step");
+    if (!mp.paused) { mp.time = mpvTime(); mp.paused = true; fire("pause"); }
+    setTimeout(async () => { let t = v.currentTime; try { t = parseFloat(await mpvHost.get("time-pos")) || t; } catch {} toast(`${dir > 0 ? "Next" : "Previous"} frame · ${fmtMs(t)}`); }, 90);
+    return;
+  }
+  if (!vEl.paused) vEl.pause();
+  const fd = frameDur || 1 / 30;
+  const cur = lastVF && Math.abs(lastVF.t - vEl.currentTime) < fd * 1.5 ? lastVF.t : vEl.currentTime;
+  const t = clamp(cur + dir * fd, 0, v.duration - fd / 2);
+  vEl.currentTime = t + fd * .25;                           // land safely inside the target frame
+  toast(`${dir > 0 ? "Next" : "Previous"} frame · ${fmtMs(t)}`);
+}
+
+/* =====================================================================
+   Buffering ring (links and slow drives)
+   ===================================================================== */
+let bufT = 0;
+function setBuffering(on, pct){
+  clearTimeout(bufT);
+  if (!on) { stage.classList.remove("buffering-on"); return; }
+  $("bufPct").textContent = pct != null && pct >= 0 && pct < 100 ? Math.round(pct) + "%" : "";
+  if (!stage.classList.contains("buffering-on")) bufT = setTimeout(() => stage.classList.add("buffering-on"), 350);
+}
+v.addEventListener("waiting", () => { if (!v.paused) setBuffering(true); });
+for (const n of ["playing", "pause", "seeked", "canplay", "emptied", "ended"]) v.addEventListener(n, () => { if (engine === "web" || n === "ended") setBuffering(false); });
+
+/* =====================================================================
+   "Continue from 42:10?" — the resume prompt
+   ===================================================================== */
+let resumeT = 0, resumeAt = null;
+async function offerResume(it, t){
+  resumeAt = { it, t };
+  $("resText").textContent = `Continue from ${fmt(t)}?`;
+  const box = $("resume"), bar = $("resBar"), c = $("resThumb");
+  box.hidden = false; c.classList.add("none");
+  bar.style.animation = "none"; void bar.offsetWidth; bar.style.animation = "";
+  clearTimeout(resumeT); resumeT = setTimeout(hideResume, 12000);
+  wake();
+  if (it.kind !== "video") return;
+  try {
+    const im = engine === "mpv" ? await mpvFrameImage(t, 192, false) : await webFrame(it.url, t);
+    if (resumeAt && resumeAt.it === it && im) { c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); c.classList.remove("none"); }
+  } catch {}
+}
+function webFrame(url, t){
+  return new Promise(res => {
+    const tv = document.createElement("video"); let done = false;
+    const end = x => { if (done) return; done = true; tv.removeAttribute("src"); tv.load(); res(x); };
+    tv.muted = true; tv.preload = "auto"; tv.src = url;
+    tv.onloadedmetadata = () => { tv.currentTime = t; };
+    tv.onseeked = () => { const c = document.createElement("canvas"); c.width = 192; c.height = Math.round(192 * tv.videoHeight / tv.videoWidth) || 108; try { c.getContext("2d").drawImage(tv, 0, 0, c.width, c.height); end(c); } catch { end(null); } };
+    tv.onerror = () => end(null); setTimeout(() => end(null), 4000);
+  });
+}
+function hideResume(){ clearTimeout(resumeT); resumeAt = null; $("resume").hidden = true; }
+function acceptResume(){
+  const r = resumeAt; hideResume();
+  if (r && list[idx] === r.it) { v.currentTime = r.t; if (v.paused) v.play().catch(() => {}); toast(`Resumed at ${fmt(r.t)}`); }
+}
+$("resYes").onclick = acceptResume;
+$("resNo").onclick = () => { const r = resumeAt; hideResume(); if (r && r.it.path) { delete saved.positions[r.it.path]; delete saved.lengths[r.it.path]; persist(); } };
+
+/* =====================================================================
+   HDR (extended engine): tone mapping for ordinary screens, HDR on HDR screens
+   ===================================================================== */
+function mpvHdr(){
+  const h = settings.hdr;
+  mpvProp("tone-mapping", h.tone || "auto");
+  mpvProp("hdr-compute-peak", h.dynamic ? "auto" : "no");
+  mpvProp("target-colorspace-hint", h.output ? "yes" : "no");
+}
+
+/* =====================================================================
+   Links: files on the web, live streams, and pages (YouTube …) via yt-dlp
+   ===================================================================== */
+const PAGE_HOSTS = /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com|vimeo\.com|twitch\.tv|dailymotion\.com|x\.com|twitter\.com|facebook\.com|fb\.watch|instagram\.com|tiktok\.com|soundcloud\.com|bandcamp\.com|reddit\.com|v\.redd\.it|bilibili\.com|nicovideo\.jp|archive\.org|rumble\.com|kick\.com|streamable\.com|bsky\.app|odysee\.com|ted\.com|mixcloud\.com|bbc\.co\.uk|cnn\.com)$/i;
+const MEDIA_URL = /\.(m3u8?|mpd|mp4|m4v|m4a|webm|mkv|mka|mov|ts|m2ts|mp3|aac|flac|ogg|oga|opus|wav|avi|wmv|flv|f4v)$/i;
+function normUrl(s){ s = String(s || "").trim().replace(/^<|>$/g, "").replace(/^"|"$/g, ""); if (/^www\./i.test(s)) s = "https://" + s; return s; }
+const isUrl = s => /^(https?|rtsps?|rtmps?|rtp|mms|mmsh|udp|srt|ftp):\/\/[^\s]+$/i.test(s);
+function urlPath(u){ try { return new URL(u).pathname; } catch { return ""; } }
+function urlKind(u){ return /\.(mp3|m4a|aac|flac|ogg|oga|opus|wav|mka)$/i.test(urlPath(u)) || /soundcloud|bandcamp|mixcloud/i.test(u) ? "audio" : "video"; }
+function urlName(u){
+  try {
+    const x = new URL(u), last = decodeURIComponent(x.pathname.split("/").filter(Boolean).pop() || "");
+    if (MEDIA_URL.test(x.pathname) && last) return last;
+    return x.hostname.replace(/^www\./, "") + (last && last.length < 40 ? " · " + last : "");
+  } catch { return u; }
+}
+function isPageUrl(u){ try { const x = new URL(u); return /^https?:$/.test(x.protocol) && !MEDIA_URL.test(x.pathname) && PAGE_HOSTS.test(x.hostname); } catch { return false; } }
+async function openUrl(raw, queue){
+  const u = normUrl(raw);
+  if (!isUrl(u)) return toast("That doesn't look like a link", true);
+  if (hasHost && isPageUrl(u) && settings.engine !== "web") {
+    if (!(await mpvHost.ready())) return toast("Links to web pages need the extended engine, which isn't installed", true);
+    const info = await host.ytdl();
+    if (!info.installed) return ytdlOffer(u, queue);
+  }
+  const it = { name: urlName(u), path: null, url: u, stream: u, kind: urlKind(u) };
+  if (queue && list.length) { add([it], false); toast("Link added to the playlist"); return; }
+  clearAll(); add([it], true);
+}
+function streamTitle(){
+  const it = list[idx]; if (!it || !it.stream || !mp.title || mp.title === it.title) return;
+  if (/^[a-z]+:\/\//i.test(mp.title) || mp.title === urlPath(it.stream).split("/").pop()) return;
+  it.title = mp.title; it.name = mp.title;
+  $("title").textContent = mp.title; $("aTitle").textContent = mp.title; host.title(mp.title + " — Lumen"); renderList();
+}
+async function streamFailed(it){
+  const why = (v.error && v.error.message) || "";
+  if (isPageUrl(it.stream)) {
+    const info = await host.ytdl();
+    if (!info.installed) return ytdlOffer(it.stream, false);
+    return toast("Couldn't play this page — the site may need a newer yt-dlp (Settings → General → Web links → Update)", true);
+  }
+  toast(`Couldn't play this link${why && !/^can't play/i.test(why) ? ` — ${why}` : ""}`, true);
+}
+function openUrlModal(prefill){
+  openModal("Open link", `<p style="color:var(--dim);margin:6px 0 12px">Video or audio files on the web, live streams (HLS .m3u8, DASH .mpd, RTSP, RTMP) and pages on YouTube, Vimeo, Twitch and many other sites.</p>
+    <input id="urlIn" class="txt" autocomplete="off" spellcheck="false" placeholder="https://" value="${esc(prefill || "")}" aria-label="Link">
+    <div id="urlErr" class="err-note"></div>
+    <div class="set" style="padding-top:2px"><div class="d"><b>Add to the playlist</b><small>Keep what's playing and queue the link instead</small></div><button class="sw" id="urlQueue" role="switch" aria-label="Add to the playlist"></button></div>
+    <div class="note" id="urlYtdl">Links to web pages are played with the free yt-dlp helper.</div>`,
+    '<button class="btn ghost" data-close>Cancel</button><button class="btn" id="urlGo">Play</button>');
+  const inp = $("urlIn"), q = $("urlQueue");
+  setTimeout(() => { inp.focus(); inp.select(); }, 30);
+  q.onclick = () => { q.classList.toggle("on"); $("urlGo").textContent = q.classList.contains("on") ? "Add" : "Play"; };
+  if (!list.length) q.closest(".set").style.display = "none";
+  const go = () => { const u = normUrl(inp.value); if (!isUrl(u)) { $("urlErr").textContent = "Paste a full link, like https://example.com/video.mp4"; return; } closeModal(); openUrl(u, q.classList.contains("on")); };
+  $("urlGo").onclick = go;
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+  if (hasHost) host.ytdl().then(i => { const n = $("urlYtdl"); if (n) n.textContent = i.installed ? `Links to web pages play with yt-dlp${i.version ? " " + i.version : ""}.` : "Links to web pages (YouTube and others) need the free yt-dlp helper — Lumen will offer to download it."; });
+}
+let ytdlProgress = null;
+window.__lumenYtdl = f => ytdlProgress && ytdlProgress(f);
+async function ytdlFetch(onProgress){
+  ytdlProgress = onProgress;
+  try { const info = await host.ytdlGet(); mpvHost.ok = null; return info; } finally { ytdlProgress = null; }
+}
+function ytdlOffer(u, queue){
+  openModal("Play links from websites", `<p style="margin:6px 0 10px">To play videos from pages on YouTube, Vimeo, Twitch and over a thousand other sites, Lumen uses <b>yt-dlp</b>, a free, open-source helper.</p>
+    <p style="color:var(--dim);margin:0 0 6px">It isn't included because sites change often and yt-dlp is updated to keep up. Lumen can download the official build from GitHub now (about 18 MB). It's kept in Lumen's data folder and can be updated or removed in Settings → General → Web links.</p>
+    <div class="progress" id="ytProg" hidden><i></i></div><div id="ytErr" class="err-note"></div>`,
+    '<button class="btn ghost" data-close>Not now</button><button class="btn" id="ytGo">Download and play</button>');
+  $("ytGo").onclick = async () => {
+    const b = $("ytGo"); b.disabled = true; b.textContent = "Downloading…"; $("ytProg").hidden = false;
+    try {
+      await ytdlFetch(f => { const bar = $("ytProg"); if (bar) bar.firstElementChild.style.width = f * 100 + "%"; });
+      closeModal(); toast("yt-dlp is ready"); openUrl(u, queue);
+    } catch (e) { b.disabled = false; b.textContent = "Try again"; $("ytErr").textContent = "Couldn't download yt-dlp: " + (e.message || e); }
+  };
+}
+async function fillYtdl(){
+  const note = $("ytdlNote"), ctl = $("ytdlCtl"); if (!note || !ctl || !hasHost) return;
+  const i = await host.ytdl();
+  if (!$("ytdlCtl")) return;
+  note.textContent = i.installed ? `Plays links to YouTube, Vimeo, Twitch and many more · installed${i.version ? ", version " + i.version : ""}${i.removable ? "" : " (in the engine folder)"}`
+                                 : "Plays links to YouTube, Vimeo, Twitch and many more sites · not installed";
+  ctl.innerHTML = i.installed ? (i.removable ? `<button class="btn ghost sm" id="ytUp">Update</button><button class="btn ghost sm" id="ytRm">Remove</button>` : "")
+                              : `<button class="btn ghost sm" id="ytUp">Download (18 MB)</button>`;
+  const up = $("ytUp"), rm = $("ytRm");
+  if (up) up.onclick = async () => { up.disabled = true; try { await ytdlFetch(f => { up.textContent = Math.round(f * 100) + "%"; }); toast("yt-dlp is up to date"); } catch (e) { toast("Couldn't download yt-dlp: " + (e.message || e), true); } fillYtdl(); };
+  if (rm) rm.onclick = async () => { await host.ytdlRemove(); mpvHost.ok = null; toast("yt-dlp removed"); fillYtdl(); };
+}
+// paste a link anywhere (Ctrl+V) to play it; drop a link from the browser
+window.addEventListener("paste", e => {
+  if (e.target.closest && e.target.closest("input,textarea,[contenteditable]")) return;
+  const t = normUrl((e.clipboardData && e.clipboardData.getData("text")) || "");
+  if (isUrl(t)) { e.preventDefault(); if (modalOpen()) closeModal(); openUrl(t, idx >= 0 && settings.explorerOpen === "queue"); }
+});
+const linkDrag = e => e.dataTransfer && ![...e.dataTransfer.types].includes("Files") && [...e.dataTransfer.types].includes("text/uri-list");
+window.addEventListener("dragover", e => { if (linkDrag(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "link"; } });
+window.addEventListener("drop", e => {
+  if (!linkDrag(e)) return;
+  e.preventDefault(); document.body.classList.remove("dragging");
+  const u = normUrl((e.dataTransfer.getData("text/uri-list") || "").split(/\r?\n/).find(l => l && !l.startsWith("#")));
+  if (isUrl(u)) openUrl(u, idx >= 0);
+});
+
+/* =====================================================================
+   Command palette (Ctrl+K): every menu command, action and setting
+   ===================================================================== */
+const palOpen = () => !$("pal").hidden;
+const PAL_ICON = { File: "file", Playback: "play", Sound: "vol", View: "full", Subtitles: "cc", Tools: "sliders", Navigate: "next", Help: "keyboard", Settings: "gear" };
+const PAL_KW = [[/equaliz/i, "eq bass treble"], [/subtitle/i, "subs cc captions"], [/mini player/i, "pip picture in picture small float"], [/fullscreen/i, "full screen"],
+  [/snapshot/i, "screenshot capture"], [/clip/i, "export cut trim gif save part"], [/on top/i, "pin float"], [/link/i, "url stream youtube web http"],
+  [/normaliz/i, "loudness"], [/frame/i, "step"], [/speed/i, "fast slow rate"], [/aspect/i, "ratio crop stretch"], [/statistic/i, "stats fps bitrate"],
+  [/theme/i, "dark light"], [/subtitles (earlier|later)|delay/i, "delay sync offset timing"], [/bigger|smaller/i, "size font larger"], [/sleep/i, "timer"], [/rotate/i, "turn"], [/hdr|tone/i, "hdr brightness"], [/shortcut/i, "keys hotkeys"], [/start screen|landing/i, "home aperture"]];
+const PAL_SUGGEST = ["a:open", "a:openUrl", "a:mini", "a:clip", "a:goTo", "a:snapshot", "a:adjust", "a:settings", "a:shortcuts"];
+let pal = { cmds: [], rows: [], hl: 0 };
+function paletteCommands(){
+  const out = [], seen = new Set();
+  const push = c => {
+    const key = c.label.toLowerCase() + "|" + (c.path[0] || "");
+    if (seen.has(key)) return; seen.add(key);
+    const text = c.label + " " + c.path.join(" ");
+    c.kw = PAL_KW.filter(([r]) => r.test(text)).map(([, k]) => k).join(" ");
+    c.icon = c.icon || PAL_ICON[c.path[0]] || "play";
+    out.push(c);
+  };
+  for (const a of ACTIONS) push({ label: a.label, path: [a.group], keys: keyLabel(a.id), run: a.fn, id: "a:" + a.id });
+  const walk = (items, path) => { for (const it of items) {
+    if (!it || it === "-" || !it.label || it.off) continue;
+    if (it.sub) { walk(it.sub, [...path, it.label]); continue; }
+    if (it.act) push({ label: it.label, path, keys: it.k || "", run: it.act, state: it.check ? "on" : it.radio ? "current" : "", id: "m:" + [...path, it.label].join("/") });
+  } };
+  for (const m of menus()) walk(m.items, [m.label]);
+  for (const [tab, tl] of TABS) {
+    push({ label: `${tl} settings`, path: ["Settings"], run: () => settingsModal(tab), id: "t:" + tab, icon: "gear" });
+    let sec = "";
+    for (const row of SETTINGS_UI[tab] || []) {
+      if (!row[1]) { if (row[0][0] !== "@") sec = row[0]; continue; }
+      const [key, type, label] = row;
+      const c = { label, path: ["Settings", tl, sec].filter(Boolean), id: "s:" + key, icon: "gear" };
+      if (type === "toggle") { const on = !!getPath(settings, key); c.state = on ? "on" : "off"; c.run = () => { changeSetting(key, !on); toast(`${label}: ${!on ? "on" : "off"}`); }; }
+      else c.run = () => openSettingTo(tab, label);
+      push(c);
+    }
+  }
+  return out;
+}
+function palDynamic(q){
+  const out = [], s = q.trim(); if (!s) return out;
+  const u = normUrl(s);
+  if (isUrl(u)) out.push({ label: "Open link", path: [u], run: () => openUrl(u), id: "x:url", icon: "link" });
+  if (idx >= 0 && isFinite(v.duration)) {
+    const m = s.match(/^(?:go ?to|jump(?: to)?|at)?\s*([\d:.,]+%?)$/i);
+    if (m && /[:%]/.test(m[1]) || /^(go ?to|jump|at)\s/i.test(s)) {
+      const t = parseTime(m ? m[1] : s, v.duration);
+      if (isFinite(t) && t >= 0 && t <= v.duration) out.push({ label: `Go to ${fmt(t)}`, path: ["Navigate"], run: () => { v.currentTime = t; toast(`Jumped to ${fmt(t)}`); }, id: "x:goto", icon: "fwd" });
+    }
+    const sp = s.match(/^(?:speed\s*)?(\d+(?:\.\d+)?)\s*[x×]$/i);
+    if (sp) { const x = clamp(+sp[1], .1, 4); out.push({ label: `Speed ${x}×`, path: ["Playback"], run: () => setSpeed(x), id: "x:speed", icon: "play" }); }
+  }
+  return out;
+}
+function palScore(toks, c){
+  const lab = c.label.toLowerCase(), hay = (c.path.join(" ") + " " + c.kw).toLowerCase();
+  let s = 0;
+  for (const t of toks) {
+    const i = lab.indexOf(t);
+    if (i === 0) s += 12; else if (i > 0 && /[\s(\-–·/]/.test(lab[i - 1])) s += 9; else if (i > 0) s += 5;
+    else { const j = hay.indexOf(t); if (j >= 0) s += j === 0 || /[\s(\-–·/]/.test(hay[j - 1]) ? 4 : 2; else if (subseq(t, lab)) s += 1; else return 0; }
+  }
+  const r = saved.cmds.indexOf(c.id);
+  return s + (r >= 0 ? 6 - r * .5 : 0) - c.path.length * .3 - lab.length * .01 - (c.id[0] === "s" ? 1.5 : 0);
+}
+function subseq(t, s){ let j = 0; for (let i = 0; i < s.length && j < t.length; i++) if (s[i] === t[j]) j++; return j === t.length && t.length > 2; }
+function openPalette(prefill){
+  if (modalOpen()) closeModal();
+  closeMenus(); $("ccPop").classList.remove("open");
+  pal.cmds = paletteCommands();
+  $("pal").hidden = false; const inp = $("palIn"); inp.value = prefill || ""; inp.focus(); palRender(); wake();
+}
+function closePalette(){ $("pal").hidden = true; $("palIn").blur(); wake(); }
+function palRender(){
+  const q = $("palIn").value, toks = q.toLowerCase().split(/\s+/).filter(Boolean);
+  let html = "", rows = [];
+  if (!toks.length) {
+    const recent = saved.cmds.map(id => pal.cmds.find(c => c.id === id)).filter(Boolean).slice(0, 5);
+    const sugg = PAL_SUGGEST.map(id => pal.cmds.find(c => c.id === id)).filter(c => c && !recent.includes(c));
+    if (recent.length) { html += `<div class="pal-sec">Recent</div>`; }
+    rows = recent;
+    html += recent.map((c, i) => palRow(c, i, [])).join("");
+    html += `<div class="pal-sec">Suggested</div>` + sugg.map((c, i) => palRow(c, i + recent.length, [])).join("");
+    rows = [...recent, ...sugg];
+  } else {
+    rows = [...palDynamic(q), ...pal.cmds.map(c => [palScore(toks, c), c]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 60).map(x => x[1])];
+    html = rows.map((c, i) => palRow(c, i, toks)).join("") || `<div class="pal-empty">Nothing matches “${esc(q)}”</div>`;
+  }
+  pal.rows = rows; pal.hl = 0;
+  $("palList").innerHTML = html; palHL(0);
+}
+function palRow(c, i, toks){
+  let lab = esc(c.label);
+  if (toks.length) { const re = new RegExp(toks.map(t => esc(t).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "gi"); lab = lab.replace(re, m => `<mark>${m}</mark>`); }
+  const st = c.state === "on" ? `<span class="st">● on</span>` : c.state === "off" ? `<span class="st" style="color:var(--faint)">off</span>` : c.state === "current" ? `<span class="st">current</span>` : "";
+  return `<div class="pal-row" data-i="${i}" role="option"><span class="pi"><svg><use href="#i-${c.icon || "play"}"/></svg></span><span class="pl"><b>${lab}</b><small>${esc(c.path.join(" › "))}</small></span>${st}${c.keys ? `<kbd>${esc(c.keys)}</kbd>` : ""}</div>`;
+}
+function palHL(i){
+  const rows = $("palList").querySelectorAll(".pal-row"); if (!rows.length) return;
+  pal.hl = (i + rows.length) % rows.length;
+  rows.forEach((r, k) => r.classList.toggle("hl", k === pal.hl));
+  rows[pal.hl].scrollIntoView({ block: "nearest" });
+}
+function palRun(i){
+  const c = pal.rows[i]; if (!c) return;
+  closePalette();
+  if (!c.id.startsWith("x:")) { saved.cmds = [c.id, ...saved.cmds.filter(x => x !== c.id)].slice(0, 8); persist(); }
+  setTimeout(() => { try { c.run(); } catch (e) { console.warn(e); } }, 0);
+}
+$("palIn").addEventListener("input", palRender);
+$("palIn").addEventListener("keydown", e => {
+  if (!palOpen()) return;
+  if (e.key === "ArrowDown") { e.preventDefault(); palHL(pal.hl + 1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); palHL(pal.hl - 1); }
+  else if (e.key === "PageDown") { e.preventDefault(); palHL(Math.min(pal.hl + 8, pal.rows.length - 1)); }
+  else if (e.key === "PageUp") { e.preventDefault(); palHL(Math.max(pal.hl - 8, 0)); }
+  else if (e.key === "Enter") { e.preventDefault(); palRun(pal.hl); }
+  else if (e.key === "Escape" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) { e.preventDefault(); closePalette(); }
+  e.stopPropagation();
+});
+$("palList").addEventListener("pointermove", e => { const r = e.target.closest(".pal-row"); if (r && +r.dataset.i !== pal.hl) palHL(+r.dataset.i); });
+$("palList").addEventListener("click", e => { const r = e.target.closest(".pal-row"); if (r) palRun(+r.dataset.i); });
+$("pal").addEventListener("pointerdown", e => { if (e.target === $("pal")) closePalette(); });
+
+/* =====================================================================
+   Settings search
+   ===================================================================== */
+function openSettingTo(tab, label){
+  settingsModal(tab);
+  requestAnimationFrame(() => {
+    const row = [...$("spane").querySelectorAll(".set")].find(r => r.querySelector(".d b")?.textContent === label);
+    if (row) { row.scrollIntoView({ block: "center" }); row.classList.add("flash"); }
+  });
+}
+function renderSearch(q){
+  const pane = $("spane"), toks = q.toLowerCase().split(/\s+/).filter(Boolean);
+  $("mBody").querySelectorAll("[data-tab]").forEach(b => b.classList.remove("on"));
+  const hit = s => toks.every(t => s.toLowerCase().includes(t));
+  const SPECIAL = { "@themes": "theme themes dark light midnight slate oled", "@accent": "accent colour color highlight", "@buttons": "buttons control bar show hide", "@ytdl": "yt-dlp youtube links web helper download", "@subpreview": "" };
+  let html = "", n = 0;
+  for (const [tab, tl] of TABS) {
+    const rows = SETTINGS_UI[tab]; if (!rows) continue;
+    let sec = "", group = [];
+    const flush = () => { if (group.length) { html += `<div class="sres-h">${esc(tl)}${sec ? " › " + esc(sec) : ""}<button data-goto="${tab}">Show all</button></div>` + group.join(""); n += group.length; group = []; } };
+    for (const row of rows) {
+      if (!row[1]) {
+        if (row[0][0] === "@") { if (SPECIAL[row[0]] && hit(SPECIAL[row[0]] + " " + sec + " " + tl)) group.push(settingRow(row)); continue; }
+        flush(); sec = row[0]; continue;
+      }
+      const [, , label, hint, opts] = row;
+      const optText = Array.isArray(opts) ? opts.map(o => Array.isArray(o) ? o[1] : o).join(" ") : "";
+      if (hit([label, hint, sec, tl, optText].join(" "))) group.push(settingRow(row));
+    }
+    flush();
+  }
+  const acts = ACTIONS.filter(a => hit(a.label + " " + a.group + " keyboard shortcut key"));
+  if (acts.length) {
+    html += `<div class="sres-h">Keyboard shortcuts<button data-goto="shortcuts">Change…</button></div><table class="keys-t">` +
+      acts.slice(0, 14).map(a => `<tr><td>${esc(a.label)}</td><td>${bindingsOf(a.id).map(k => `<span class="kc">${esc(prettyKey(k))}</span>`).join("") || '<span class="kc none">none</span>'}</td></tr>`).join("") + "</table>";
+    n += acts.length;
+  }
+  const bk = [["Export settings", "backup share save file json"], ["Import settings", "backup load restore file json"], ["Reset all settings", "defaults factory backup"]].filter(([l, k]) => hit(l + " " + k));
+  if (bk.length) { html += `<div class="sres-h">Backup &amp; reset</div>` + bk.map(([l]) => `<div class="set"><div class="d"><b>${l}</b></div><button class="btn ghost sm" data-goto="backup">Open…</button></div>`).join(""); n += bk.length; }
+  pane.innerHTML = n ? html : `<div class="s-empty">No settings match “${esc(q)}”.</div>`;
+  wireSettings(pane);
+  pane.querySelectorAll("[data-goto]").forEach(b => b.onclick = () => { $("sSearch").value = ""; settingsTab = b.dataset.goto; renderSettings(); });
+  markMatches(pane, toks);
+  if ($("subPrev")) renderSubPreview();
+}
+function markMatches(root, toks){
+  if (!toks.length) return;
+  const src = toks.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), test = new RegExp(src, "i");
+  root.querySelectorAll(".set .d b, .set .d small, .keys-t td:first-child").forEach(el => {
+    for (const node of [...el.childNodes]) {
+      if (node.nodeType !== 3 || !test.test(node.nodeValue)) continue;
+      const span = document.createElement("span"); span.innerHTML = esc(node.nodeValue).replace(new RegExp(src, "gi"), m => `<mark>${m}</mark>`);
+      node.replaceWith(...span.childNodes);
+    }
+  });
+}
+
+/* =====================================================================
+   Mini player: a small, borderless, always-on-top window in the corner
+   ===================================================================== */
+async function toggleMini(force){
+  const on = force ?? !S.mini;
+  if (on === S.mini) return;
+  if (on && idx < 0) return toast("Open something to play first");
+  let w = 400, h = 225;
+  if (on) {
+    if (fullscreen) toggleFull(false);
+    if (list[idx].kind === "audio") { w = 360; h = 112; }
+    else { const a = screenAspect() || 16 / 9; w = a >= 1 ? 420 : 250; h = Math.round(w / a); if (h > 420) { h = 420; w = Math.round(h * a); } }
+    if (S.listOpen) { S.listOpen = false; updateToggles(); }
+    if (adjOpen()) toggleAdj();
+    if (statsOn) toggleStats(false);
+    closeMenus(); hideResume();
+  }
+  document.body.classList.toggle("mini", on);              // hide the menu bar first so the page fills the small window
+  const ok = await host.mini(on, w, h, S.onTop);
+  if (ok === false) { document.body.classList.toggle("mini", !on); return toast("Couldn't switch to the mini player", true); }
+  S.mini = on;
+  $("miniIcon").setAttribute("href", on ? "#i-pipout" : "#i-pip");
+  updateTitles(); lastAsp = ""; aspectLock(); layout(); mpvPlace(true); wake();
+  if (on) toast("Mini player · double-click or Esc to go back");
+}
+let miniDrag = null;
+stage.addEventListener("pointerdown", e => {
+  if (!S.mini || e.button !== 0 || e.target.closest(".ctrl,.top .ib,.pop,.zoomhud,.resume")) return;
+  miniDrag = { x: e.clientX, y: e.clientY };
+});
+stage.addEventListener("pointermove", e => {
+  if (!miniDrag) return;
+  if (!(e.buttons & 1)) { miniDrag = null; return; }
+  if (Math.hypot(e.clientX - miniDrag.x, e.clientY - miniDrag.y) > 4) {
+    miniDrag = null; suppressClick = true; setTimeout(() => { suppressClick = false; }, 400);
+    host.grab(2);                                              // the system moves the window from here
+  }
+});
+stage.addEventListener("pointerup", () => { miniDrag = null; });
+document.querySelector(".grips").addEventListener("pointerdown", e => { const ht = +e.target.dataset.ht; if (ht && S.mini) { e.preventDefault(); host.grab(ht); } });
+
+/* =====================================================================
+   Clip export: save part of the file (A–B loop or any range)
+   ===================================================================== */
+let clipJob = null;
+window.__lumenClip = p => clipJob && clipJob.id === p.id && clipJob.on(p);
+async function clipModal(){
+  const it = list[idx];
+  if (!it) return toast("Open a file first");
+  if (!it.path) return toast(it.stream ? "Clip export works with files on your PC, not links" : "Clip export needs a file opened from disk", true);
+  if (clipJob) return toast("A clip is already being saved", true);
+  if (!(await host.clipOk())) return toast("Clip export needs the extended engine's ffmpeg, which isn't installed", true);
+  const d = v.duration; if (!isFinite(d)) return toast("This file has no length to cut", true);
+  const isAudio = it.kind === "audio";
+  const opt = { mode: isAudio ? "audio" : "copy", height: 0, gif: 480, from: ab.a ?? Math.max(0, v.currentTime), to: ab.b ?? Math.min(d, Math.max(0, v.currentTime) + 15) };
+  if (opt.to - opt.from < .2) opt.to = Math.min(d, opt.from + 15);
+  const hdr = !!(mediaFacts() || {}).hdr;
+  const modes = isAudio ? [["audio", "M4A (AAC)"], ["copy", "Original (fast)"]] : [["copy", "Original (fast)"], ["mp4", "MP4 video"], ["gif", "GIF"], ["audio", "Audio only"]];
+  const notes = {
+    copy: "Original quality, saved in seconds. The clip starts at the nearest keyframe, so it can begin a moment early.",
+    mp4: "Exact cut, re-encoded as H.264 with your graphics card when it can. Includes your rotation and mirror.",
+    gif: "A silent, looping animation at 15 frames a second. Best kept under 15 seconds.",
+    audio: "The current audio track as M4A (AAC, 256 kb/s).",
+  };
+  openModal("Export clip", `<p style="color:var(--dim);margin:4px 0 0">From “${esc(base(it.name))}”, saved in <b>Videos › Lumen clips</b>.</p>
+    <div class="clipbar" id="clipBar"><i class="now" style="left:${v.currentTime / d * 100}%"></i><i class="sel" id="clipSel"></i>${chapters.map(c => `<i class="chm" style="left:${c.start / d * 100}%"></i>`).join("")}</div>
+    <div class="cliprow">
+      <label>Start<span class="tfield"><input class="txt" id="clipA" value="${fmtMs(opt.from)}" spellcheck="false"><button class="btn ghost sm" data-now="from">Now</button></span></label>
+      <label>End<span class="tfield"><input class="txt" id="clipB" value="${fmtMs(opt.to)}" spellcheck="false"><button class="btn ghost sm" data-now="to">Now</button></span></label>
+    </div>
+    <div class="clipsum" id="clipSum"></div>
+    <div class="set"><div class="d"><b>Format</b></div><div class="seg" id="clipMode">${modes.map(([k, l]) => `<button data-v="${k}">${l}</button>`).join("")}</div></div>
+    <div class="set" id="clipSizeRow"><div class="d"><b>Size</b></div><div class="seg" id="clipSize"></div></div>
+    <div class="note" id="clipNote"></div><div class="warn-note" id="clipWarn"></div>
+    <div class="progress" id="clipProg" hidden><i></i></div><div id="clipErr" class="err-note"></div>`,
+    '<button class="btn ghost" id="clipCancel">Cancel</button><button class="btn" id="clipGo">Export</button>');
+  const parse = s => { const t = parseTime(s, d); return isFinite(t) ? clamp(t, 0, d) : NaN; };
+  const draw = () => {
+    $("clipMode").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === opt.mode));
+    const sizes = opt.mode === "mp4" ? [[0, "Original"], [1080, "1080p"], [720, "720p"], [480, "480p"]] : opt.mode === "gif" ? [[320, "320 px"], [480, "480 px"], [640, "640 px"]] : null;
+    $("clipSizeRow").style.display = sizes ? "" : "none";
+    if (sizes) { const cur = opt.mode === "gif" ? opt.gif : opt.height; $("clipSize").innerHTML = sizes.map(([k, l]) => `<button data-v="${k}" class="${k === cur ? "on" : ""}">${l}</button>`).join(""); }
+    $("clipNote").textContent = notes[opt.mode];
+    $("clipWarn").textContent = hdr && (opt.mode === "mp4" || opt.mode === "gif") ? "This is an HDR video: its colours look flat in MP4 or GIF. Original keeps HDR." : opt.mode === "gif" && opt.to - opt.from > 30 ? "Long GIFs get very large — consider MP4." : "";
+    const ok = opt.to > opt.from;
+    $("clipSel").style.left = opt.from / d * 100 + "%"; $("clipSel").style.width = Math.max(0, opt.to - opt.from) / d * 100 + "%";
+    $("clipSum").textContent = ok ? `Length ${fmtMs(opt.to - opt.from)}${ab.a !== null && ab.b !== null ? " · from your A–B loop" : ""}` : "The end must be after the start";
+    $("clipGo").disabled = !ok;
+  };
+  $("clipMode").onclick = e => { const b = e.target.closest("button"); if (b) { opt.mode = b.dataset.v; draw(); } };
+  $("clipSize").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (opt.mode === "gif") opt.gif = +b.dataset.v; else opt.height = +b.dataset.v; draw(); };
+  for (const [id, k] of [["clipA", "from"], ["clipB", "to"]]) $(id).oninput = e => { const t = parse(e.target.value); if (isFinite(t)) { opt[k] = t; draw(); } };
+  $("mBody").querySelectorAll("[data-now]").forEach(b => b.onclick = () => { const k = b.dataset.now; opt[k] = clamp(v.currentTime, 0, d); $(k === "from" ? "clipA" : "clipB").value = fmtMs(opt[k]); draw(); });
+  $("clipBar").onpointerdown = e => {                       // click the bar to move the nearer end
+    const r = $("clipBar").getBoundingClientRect(), t = clamp((e.clientX - r.left) / r.width, 0, 1) * d;
+    const k = Math.abs(t - opt.from) < Math.abs(t - opt.to) ? "from" : "to"; opt[k] = t; $(k === "from" ? "clipA" : "clipB").value = fmtMs(t); draw();
+  };
+  draw();
+  $("clipCancel").onclick = () => { if (clipJob) host.clipCancel(clipJob.id); else closeModal(); };
+  $("clipGo").onclick = async () => {
+    const audioTracks = engine === "mpv" ? mp.tracks.filter(t => t.type === "audio") : aTracks();
+    const ai = engine === "mpv" ? Math.max(0, audioTracks.findIndex(t => String(t.id) === String(mp.aid))) : Math.max(0, audioTracks.findIndex(t => t.enabled));
+    const job = { path: it.path, from: opt.from, to: opt.to, mode: opt.mode, height: opt.mode === "gif" ? opt.gif : opt.height,
+                  audio: audioTracks.length || isAudio || engine !== "mpv" ? ai : -1, rotate: ((geo.rotate % 360) + 360) % 360, flip: geo.flip, name: base(it.name) };
+    $("clipGo").disabled = true; $("clipProg").hidden = false; $("clipErr").textContent = "";
+    $("mBody").querySelectorAll("input,.seg button,[data-now]").forEach(x => x.disabled = true);
+    try {
+      const id = await host.clipStart(job);
+      clipJob = { id, on: p => {
+        const bar = $("clipProg"); if (bar) bar.firstElementChild.style.width = (p.p || 0) * 100 + "%";
+        if (!p.done) return;
+        clipJob = null;
+        if (!$("clipGo")) { if (!p.error) toast(`Clip saved: ${p.out}`); else if (p.error !== "cancelled") toast(`Couldn't save the clip: ${p.error}`, true); return; }
+        if (p.error) {
+          if (p.error === "cancelled") return closeModal();
+          $("clipErr").textContent = "Couldn't save the clip: " + p.error; $("clipGo").disabled = false; $("clipProg").hidden = true;
+          $("mBody").querySelectorAll("input,.seg button,[data-now]").forEach(x => x.disabled = false); return;
+        }
+        $("mBody").insertAdjacentHTML("beforeend", `<p class="note" style="margin-top:12px">Saved: ${esc(p.out)}</p>`);
+        $("mFoot").innerHTML = '<button class="btn ghost" id="clipShow">Show in folder</button><span class="sp"></span><button class="btn" data-close>Done</button>';
+        $("mFoot").querySelector("[data-close]").onclick = closeModal;
+        $("clipShow").onclick = () => { host.reveal(p.out); closeModal(); };
+      } };
+    } catch (e) { $("clipErr").textContent = "Couldn't start: " + (e.message || e); $("clipGo").disabled = false; $("clipProg").hidden = true; $("mBody").querySelectorAll("input,.seg button,[data-now]").forEach(x => x.disabled = false); }
+  };
+}
+
+window.__lumen = { gl: () => NeonGL.stats(), glOn: () => NeonGL.running, get settings(){ return settings; }, get geo(){ return geo; }, get pic(){ return pic; }, get box(){ return box; }, zoomAt: (...a) => zoomAt(...a), get subs(){ return subs; }, get AG(){ return AG; }, keyMap: () => keyMap, media: v, get subs2(){ return subs; }, applyVideoFilter: () => applyVideoFilter(), applyAudio: () => applyAudio(), engine: () => engine, get chapters(){ return chapters; }, get saved(){ return saved; }, get list(){ return list; }, get idx(){ return idx; }, afterPlayback: () => afterPlayback(), dragPos,
+  get S(){ return S; }, get mp(){ return mp; }, paletteCommands: () => paletteCommands(), mediaFacts: () => mediaFacts(), frameStep: d => frameStep(d), get frameDur(){ return frameDur; },
+  openUrl: (u, q) => openUrl(u, q), toggleMini: f => toggleMini(f), clipModal: () => clipModal(), get clipJob(){ return clipJob; }, setChapters: c => setChapters(c) };
 })();

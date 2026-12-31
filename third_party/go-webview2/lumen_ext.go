@@ -25,3 +25,8 @@ var ExStyle uintptr
 
 // MessageHook, if set, sees every message of the main window (observe only).
 var MessageHook func(msg, wp, lp uintptr)
+
+// NoFrame, when true, makes the main window's client area cover the whole
+// window (WM_NCCALCSIZE returns 0): a borderless window that still resizes and
+// snaps like a normal one. Lumen's mini player uses it.
+var NoFrame bool

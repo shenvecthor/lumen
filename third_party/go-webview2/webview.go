@@ -250,6 +250,12 @@ func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
 			_, _, _ = w32.User32DestroyWindow.Call(hwnd)
 		case w32.WMDestroy:
 			w.Terminate()
+		case 0x0083: // WM_NCCALCSIZE — Lumen patch: borderless mini player
+			if NoFrame && wp != 0 {
+				return 0
+			}
+			r, _, _ := w32.User32DefWindowProcW.Call(hwnd, msg, wp, lp)
+			return r
 		case 0x0214: // WM_SIZING — Lumen patch: let the app constrain the drag rectangle
 			if SizingHook != nil && SizingHook(int(wp), (*[4]int32)(unsafe.Pointer(lp))) {
 				return 1
