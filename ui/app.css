@@ -311,7 +311,7 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
    Landing — a glowing, breathing orb of light
    ===================================================================== */
 .empty{background:radial-gradient(ellipse 70% 60% at 50% 42%,color-mix(in srgb,var(--accent) 9%,var(--bg)) 0%,var(--bg) 70%)}
-:root[data-theme=light] .hero{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:16px}
+.hero{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:16px}
 .hero>*{animation:rise .9s cubic-bezier(.2,.8,.2,1) both}
 .hero>:nth-child(2){animation-delay:.08s}.hero>:nth-child(3){animation-delay:.9s}.hero>:nth-child(4){animation-delay:1.05s}.hero>:nth-child(5){animation-delay:1.2s}.hero>:nth-child(6){animation-delay:1.3s}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
@@ -325,7 +325,7 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .tag{color:var(--dim);font-size:15.5px;letter-spacing:.02em;margin:-4px 0 8px}
 .hint{color:var(--faint);font-size:12.5px;margin-top:-2px}
 .ver{position:absolute;right:16px;bottom:12px;font:11px var(--mono);color:var(--faint);z-index:1}
-body.fx-calm body.fx-off .empty *,body.fx-off .empty *::before{animation:none!important}
+body.fx-off .empty *,body.fx-off .empty *::before{animation:none!important}
 
 /* =====================================================================
    Neon — accent glow on interactive elements (strength set by --gs)
@@ -1055,3 +1055,6 @@ body.land-simple .hint{font:400 11px var(--mono);letter-spacing:.06em}
 #i-logo,#i-logo *,#i-logo-s,#i-logo-s *{stroke:none}
 body.land-simple .smark{background:none;box-shadow:0 0 0 1px var(--hair2);overflow:visible}
 body.land-simple .smark svg{width:76px;height:76px;margin:0;fill:initial}
+/* the heart in About, as dot-matrix pixels */
+.about .heart{display:inline-block;vertical-align:-1px;margin:0 3px}
+.about .heart .dheart{width:15px;height:13px;fill:var(--accent);stroke:none;display:block}
