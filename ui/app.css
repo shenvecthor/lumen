@@ -311,35 +311,10 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
    Landing — a glowing, breathing orb of light
    ===================================================================== */
 .empty{background:radial-gradient(ellipse 70% 60% at 50% 42%,color-mix(in srgb,var(--accent) 9%,var(--bg)) 0%,var(--bg) 70%)}
-#motes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.aurora{position:absolute;inset:0;pointer-events:none}
-.aurora i{position:absolute;width:56vmax;height:56vmax;border-radius:50%;filter:blur(90px);opacity:.2;mix-blend-mode:screen;animation:drift 26s ease-in-out infinite alternate}
-.aurora .a1{background:var(--accent);left:-18vmax;top:-24vmax}
-.aurora .a2{background:var(--accent2);right:-22vmax;bottom:-28vmax;animation-duration:32s;animation-delay:-8s}
-.aurora .a3{background:color-mix(in srgb,var(--accent) 45%,#7c5cff);left:34%;top:58%;width:34vmax;height:34vmax;opacity:.13;animation-duration:38s;animation-delay:-14s}
-:root[data-theme=light] .aurora i{mix-blend-mode:multiply;opacity:.16}
-@keyframes drift{0%{transform:translate(0,0) scale(1)}50%{transform:translate(6vmax,4vmax) scale(1.12)}100%{transform:translate(-4vmax,7vmax) scale(.94)}}
-.spot{position:absolute;inset:0;pointer-events:none;background:radial-gradient(440px circle at var(--mx,50%) var(--my,40%),color-mix(in srgb,var(--accent) 11%,transparent),transparent 62%)}
-.hero{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:16px}
+:root[data-theme=light] .hero{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:16px}
 .hero>*{animation:rise .9s cubic-bezier(.2,.8,.2,1) both}
 .hero>:nth-child(2){animation-delay:.08s}.hero>:nth-child(3){animation-delay:.9s}.hero>:nth-child(4){animation-delay:1.05s}.hero>:nth-child(5){animation-delay:1.2s}.hero>:nth-child(6){animation-delay:1.3s}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
-.orb{position:relative;width:150px;height:150px;display:grid;place-items:center;border-radius:50%;margin-bottom:2px}
-.orb .core{position:relative;z-index:2;width:78px;height:78px;border-radius:50%;display:grid;place-items:center;
-  background:radial-gradient(circle at 34% 28%,#fff 0%,color-mix(in srgb,var(--accent) 70%,#fff) 22%,var(--accent) 48%,var(--accent2) 100%);
-  box-shadow:0 0 22px var(--accent),0 0 70px color-mix(in srgb,var(--accent) 55%,transparent),0 0 140px color-mix(in srgb,var(--accent2) 30%,transparent),inset 0 -8px 16px rgba(0,0,0,.18);
-  animation:breathe 3.2s ease-in-out infinite;transition:transform .25s}
-.orb .core svg{width:28px;height:28px;fill:var(--accentInk);stroke:none;margin-left:4px}
-.orb .halo{position:absolute;inset:-34px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--accent) 34%,transparent) 0%,transparent 62%);animation:breathe 3.2s ease-in-out infinite}
-.orb .ring{position:absolute;inset:36px;border-radius:50%;border:1.5px solid var(--accent);box-shadow:0 0 12px var(--glow),inset 0 0 12px var(--glow3);opacity:0;animation:ripple 3.6s cubic-bezier(.2,.6,.3,1) infinite}
-.orb .ring:nth-of-type(3){animation-delay:1.2s}.orb .ring:nth-of-type(4){animation-delay:2.4s}
-.orb:hover .core{transform:scale(1.08)}
-.orb:hover .core,.orb:hover .halo{animation-duration:1.5s}
-.orb:active .core{transform:scale(.95)}
-.orb.burst .ring{animation:ripple .9s cubic-bezier(.1,.7,.3,1) 1}
-.orb.burst .ring:nth-of-type(3){animation-delay:.12s}.orb.burst .ring:nth-of-type(4){animation-delay:.24s}
-@keyframes ripple{0%{transform:scale(.72);opacity:.75}100%{transform:scale(2.5);opacity:0}}
-@keyframes breathe{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.07);filter:brightness(1.18)}}
 .word{font:200 68px/1 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;letter-spacing:.2em;margin:4px -.2em 0 0;color:#fff;
   text-shadow:0 0 4px #fff,0 0 12px var(--accent),0 0 28px var(--accent),0 0 60px var(--accent2);animation:wordPulse 3.2s ease-in-out infinite}
 :root[data-theme=light] .word{color:color-mix(in srgb,var(--accent2) 65%,#000);text-shadow:0 0 18px var(--glow2),0 0 40px var(--glow3)}
@@ -350,10 +325,7 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .tag{color:var(--dim);font-size:15.5px;letter-spacing:.02em;margin:-4px 0 8px}
 .hint{color:var(--faint);font-size:12.5px;margin-top:-2px}
 .ver{position:absolute;right:16px;bottom:12px;font:11px var(--mono);color:var(--faint);z-index:1}
-body.fx-calm .aurora i{animation-duration:80s}
-body.fx-calm .orb .ring{animation-duration:6s}
-body.fx-off .empty *,body.fx-off .empty *::before{animation:none!important}
-body.fx-off .orb .ring{display:none}
+body.fx-calm body.fx-off .empty *,body.fx-off .empty *::before{animation:none!important}
 
 /* =====================================================================
    Neon — accent glow on interactive elements (strength set by --gs)
@@ -411,94 +383,7 @@ body.glow-off .ib:hover svg,body.glow-off .ib.on svg{filter:none}
 .sw:focus-visible,select:focus-visible,input:focus-visible,.themes button:focus-visible,.sws button:focus-visible{box-shadow:0 0 calc(14px*var(--gs) + 4px) var(--glow)}
 .dd .r:focus-visible{background:var(--panel3)}
 
-/* =====================================================================
-   Home screen — neon sign (default). The orb style above stays available.
-   ===================================================================== */
-@property --h{syntax:"<number>";inherits:true;initial-value:0}
-:root{--n1:#ffb547;--n2:#ff7a59;--n3:#ff4fa3}
-body.land-orb .nscene,body.land-orb .emblem{display:none}
-body.land-neon .aurora,body.land-neon .orb{display:none}
-body.land-neon .empty{background:#05050b;--text:#f3f4f8;--dim:#b4b8c6;--faint:#727788;--panel3:rgba(255,255,255,.08);color:#f3f4f8}
-body.neon-rainbow .empty{--n1:hsl(calc(var(--h)*1deg) 100% 62%);--n2:hsl(calc(var(--h)*1deg + 70deg) 95% 60%);--n3:hsl(calc(var(--h)*1deg + 165deg) 100% 60%);animation:hueSpin 26s linear infinite}
-@keyframes hueSpin{to{--h:360}}
-.nscene{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.nsky{position:absolute;inset:0;background:
-  radial-gradient(ellipse 55% 40% at 50% var(--hz,64%),color-mix(in srgb,var(--n2) 34%,transparent) 0%,transparent 70%),
-  radial-gradient(ellipse 80% 55% at 50% 0%,color-mix(in srgb,var(--n3) 13%,transparent),transparent 70%),
-  linear-gradient(#04040a 0%,#0a0616 62%,#04040a 100%)}
-.horizon{position:absolute;left:0;right:0;top:var(--hz,64%);height:2px;
-  background:linear-gradient(90deg,transparent,var(--n1) 22%,#fff 50%,var(--n3) 78%,transparent);
-  box-shadow:0 0 16px var(--n1),0 0 44px var(--n2),0 0 90px color-mix(in srgb,var(--n2) 60%,transparent)}
-.floor{position:absolute;left:0;right:0;top:var(--hz,64%);bottom:0;perspective:260px;perspective-origin:50% 0;overflow:hidden;
-  /* fade in from the horizon, and keep a calm pool behind the buttons and hints */
-  -webkit-mask-image:linear-gradient(to bottom,transparent 0%,rgba(0,0,0,.6) 14%,#000 50%),radial-gradient(ellipse 34% 62% at 50% 22%,rgba(0,0,0,.12) 45%,#000 100%);
-  -webkit-mask-composite:source-in;mask-composite:intersect}
-.grid{position:absolute;left:-60%;width:220%;bottom:0;height:1600px;transform-origin:50% 100%;transform:rotateX(82deg);
-  --gl:color-mix(in srgb,var(--n2) 70%,#fff);--gg:color-mix(in srgb,var(--n2) 40%,transparent);
-  background-image:
-    linear-gradient(to bottom,transparent 0,var(--gg) 3px,var(--gl) 5px,var(--gl) 6px,var(--gg) 8px,transparent 11px),
-    linear-gradient(to right,transparent 0,var(--gg) 3px,var(--gl) 5px,var(--gl) 6px,var(--gg) 8px,transparent 11px);
-  background-size:80px 80px;animation:gridRun 1.8s linear infinite;opacity:.8}
-@keyframes gridRun{to{background-position:0 80px}}
-.beams i{position:absolute;left:50%;top:var(--hz,64%);width:30vmax;height:80vmax;margin:-80vmax 0 0 -15vmax;transform-origin:50% 100%;
-  background:linear-gradient(to top,color-mix(in srgb,var(--n1) 45%,transparent),transparent 75%);
-  clip-path:polygon(47% 100%,53% 100%,100% 0,0 0);filter:blur(12px);opacity:.28;mix-blend-mode:screen;
-  --r:-30deg;animation:sweep 11s ease-in-out infinite alternate}
-.beams i+i{--r:30deg;animation-delay:-5.5s;background:linear-gradient(to top,color-mix(in srgb,var(--n3) 45%,transparent),transparent 75%)}
-@keyframes sweep{from{transform:rotate(calc(var(--r) - 12deg))}to{transform:rotate(calc(var(--r) + 12deg))}}
-
-/* the sign */
 .sign{display:flex;flex-direction:column;align-items:center}
-body.land-neon .sign{-webkit-box-reflect:below 0 linear-gradient(transparent 62%,rgba(255,255,255,.26))}
-.emblem{display:block;width:200px;height:200px;margin:-8px auto 6px;border-radius:50%}
-.emblem svg{width:100%;height:100%;overflow:visible;animation:hum 4.2s ease-in-out 2.8s infinite}
-.tube-set use{stroke-dasharray:1 1;stroke-dashoffset:1;animation:draw 1.7s cubic-bezier(.65,.05,.3,1) .2s forwards}
-.t-bloom{opacity:.7}.t-glow{opacity:.95}.t-core{opacity:.92}
-.tube-set{animation:flickOn .9s linear 1.9s both}
-.spark{stroke-dasharray:.04 .96;opacity:0;animation:sparkIn .5s ease 2.4s forwards,sparkRun 3.4s linear 2.4s infinite;filter:url(#bloom)}
-@keyframes draw{to{stroke-dashoffset:0}}
-@keyframes flickOn{0%{opacity:1}8%{opacity:.2}12%{opacity:1}26%{opacity:.45}30%,100%{opacity:1}}
-@keyframes hum{0%,100%{filter:brightness(1)}50%{filter:brightness(1.22)}}
-@keyframes sparkIn{to{opacity:1}}
-@keyframes sparkRun{to{stroke-dashoffset:-1}}
-.emblem:hover svg{animation-duration:1.2s}
-.emblem:hover .t-bloom{opacity:1}
-.emblem.surge svg{animation:surge .55s ease-out}
-@keyframes surge{0%{filter:brightness(2.6) saturate(1.5)}100%{filter:brightness(1)}}
-
-body.land-neon .word{font:200 54px/1.1 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.55em;margin:4px -.55em 0 0;color:#fff;
-  text-shadow:0 0 2px #fff,0 0 7px var(--n1),0 0 16px var(--n1),0 0 34px var(--n2),0 0 70px var(--n2),0 0 110px var(--n3);animation:none}
-body.land-neon .word span{animation:ignite 1.3s linear both}
-body.land-neon .word span:nth-child(1){animation-delay:1.95s}body.land-neon .word span:nth-child(2){animation-delay:2.07s}
-body.land-neon .word span:nth-child(3){animation-delay:2.19s}body.land-neon .word span:nth-child(5){animation-delay:2.43s}
-body.land-neon .word span:nth-child(4){animation:ignite 1.3s linear 2.31s both,buzz 7s linear 6s infinite}
-@keyframes buzz{0%,91%,100%{opacity:1}92%{opacity:.2}93%{opacity:1}95%{opacity:.35}96.5%{opacity:1}}
-body.land-neon .tag{margin-top:52px;text-transform:uppercase;letter-spacing:.32em;font-size:12px;color:#c0c3d0}
-body.land-neon .btn{background:linear-gradient(135deg,var(--n1),var(--n2));color:#12081a;box-shadow:0 0 22px color-mix(in srgb,var(--n1) 55%,transparent),0 0 60px color-mix(in srgb,var(--n2) 30%,transparent)}
-body.land-neon .btn:hover{box-shadow:0 0 30px var(--n1),0 0 80px color-mix(in srgb,var(--n2) 45%,transparent)}
-body.land-neon .btn.ghost{background:rgba(255,255,255,.09);color:#fff;box-shadow:none}
-body.land-neon .btn.ghost:hover{background:rgba(255,255,255,.13);box-shadow:0 0 26px color-mix(in srgb,var(--n3) 40%,transparent)}
-body.land-neon .keys kbd{background:rgba(255,255,255,.08);color:#c9ccd6}
-body.land-neon .spot{background:radial-gradient(380px circle at var(--mx,50%) var(--my,40%),color-mix(in srgb,var(--n1) 10%,transparent),transparent 62%)}
-
-/* calmer / still variants */
-body.fx-calm .grid{animation-duration:6s}
-body.fx-calm .beams i{animation-duration:30s}
-body.fx-calm .word span:nth-child(4){animation:ignite 1.3s linear 2.31s both!important}
-body.fx-off .tube-set use{stroke-dashoffset:0}
-body.fx-off .spark{display:none}
-
-/* GPU home screen: the canvas draws sky, floor, beams, sign, reflection and sparks.
-   The DOM sign stays for layout, clicks and screen readers but isn't painted. */
-#neongl{position:absolute;inset:0;width:100%;height:100%;display:none}
-body.gl-sign #neongl{display:block}
-body.gl-sign .nscene,body.gl-sign #motes,body.gl-sign .spot,body.gl-sign .aurora,body.gl-sign .emblem svg{display:none}
-body.gl-sign .word{color:transparent!important;text-shadow:none!important}
-body.gl-sign .word span{animation:none!important}
-body.gl-sign .sign{-webkit-box-reflect:none!important}
-body.gl-sign .hero>.sign{animation:none}
-body.gl-sign .empty{background:#05050b}
-body.gl-sign .tag,body.gl-sign .hint,body.gl-sign .keys{text-shadow:0 1px 8px #000,0 0 2px #000}
 
 /* =====================================================================
    v1.6 — simple home screen (default): one logo, one soft breathing glow.
@@ -506,8 +391,6 @@ body.gl-sign .tag,body.gl-sign .hint,body.gl-sign .keys{text-shadow:0 1px 8px #0
    opacity change on one pseudo-element.
    ===================================================================== */
 .smark{display:none}
-body.land-simple .nscene,body.land-simple .aurora,body.land-simple #motes,body.land-simple .spot,
-body.land-simple .emblem,body.land-simple .orb,body.land-simple #neongl{display:none!important}
 body.land-simple .empty{background:radial-gradient(ellipse 60% 50% at 50% 40%,color-mix(in srgb,var(--accent) 7%,var(--bg)) 0%,var(--bg) 72%)}
 body.land-simple .hero{gap:14px}
 body.land-simple .hero>*{animation:fadeUp .45s ease-out both}
@@ -583,8 +466,7 @@ body.eng-mpv #amb{clip-path:var(--ambHole,none)}
 @property --ai{syntax:"<number>";inherits:true;initial-value:0}    /* opening on arrival */
 @property --rr{syntax:"<length>";inherits:false;initial-value:0px} /* reveal radius */
 .iris,.ascene{display:none}
-body.land-aperture .nscene,body.land-aperture .aurora,body.land-aperture #motes,body.land-aperture .spot,
-body.land-aperture .emblem,body.land-aperture .orb,body.land-aperture #neongl,body.land-aperture .smark{display:none!important}
+body.land-aperture .smark{display:none!important}
 body.land-aperture .empty{background:radial-gradient(ellipse 90% 80% at 50% 38%,#121012 0%,#09090b 58%,#060607 100%);
   --text:#f3efe8;--dim:#aaa498;--faint:#706b61;--panel3:rgba(255,255,255,.075);color:#f3efe8}
 body.land-aperture .ascene{display:block;position:absolute;inset:0;pointer-events:none;overflow:hidden}
@@ -805,7 +687,7 @@ body.fx-calm .ascene .glow1,body.fx-calm .ascene .glow2{animation-duration:20s}
 .kchip:active kbd,.kchip.hit kbd{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 0 #0c0c0e,0 1px 2px rgba(0,0,0,.3);color:var(--accent)}
 .kchip.hit{animation:chipHit .5s ease-out}
 @keyframes chipHit{0%{background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--text)}100%{background:rgba(255,255,255,.035)}}
-:root[data-theme=light] body:not(.land-aperture):not(.land-neon) .kchip kbd{color:var(--dim);background:linear-gradient(180deg,#fff,#eceef2);box-shadow:inset 0 0 0 1px var(--line2),0 2px 0 var(--line2)}
+:root[data-theme=light] body:not(.land-aperture):not(.land-matrix) .kchip kbd{color:var(--dim);background:linear-gradient(180deg,#fff,#eceef2);box-shadow:inset 0 0 0 1px var(--line2),0 2px 0 var(--line2)}
 
 /* control dock: a floating panel that slides in with the controls */
 .ctrl{padding:48px 14px 12px;background:linear-gradient(0deg,rgba(0,0,0,.55),rgba(0,0,0,.18) 55%,transparent)}
@@ -937,8 +819,7 @@ html,body{font-family:var(--font);letter-spacing:.005em}
 
 /* ---- start screen: Dot matrix ---- */
 .glyph,.dscene{display:none}
-body.land-matrix .nscene,body.land-matrix .aurora,body.land-matrix #motes,body.land-matrix .spot,body.land-matrix .emblem,
-body.land-matrix .orb,body.land-matrix #neongl,body.land-matrix .smark,body.land-matrix .iris,body.land-matrix .ascene{display:none!important}
+body.land-matrix .smark,body.land-matrix .iris,body.land-matrix .ascene{display:none!important}
 body.land-matrix .empty{background:#000;--text:#fff;--dim:#9a9a9a;--faint:#5c5c5c;--panel3:#1c1c1c;--hair:rgba(255,255,255,.12);--hair2:rgba(255,255,255,.22);color:#fff}
 body.land-matrix .dscene{display:block;position:absolute;inset:0;pointer-events:none}
 .dscene .dgrid{position:absolute;inset:0;background-image:radial-gradient(circle,rgba(255,255,255,.075) 1px,transparent 1.3px);background-size:18px 18px;background-position:center;
@@ -1153,3 +1034,24 @@ body.mini .ctrl .ib.big{width:32px;height:32px}
 /* ---- light theme (Paper) keeps the player itself dark ---- */
 :root[data-theme=light] .menubar{background:var(--bg)}
 :root[data-theme=light] .btn{background:var(--text);color:var(--bg)}
+/* ---- start screen: Simple, in the dot design (no animation loop at all) ---- */
+body.land-simple .empty{background:var(--bg)}
+body.land-simple .smark{width:76px;height:76px;border-radius:50%;background:var(--text);box-shadow:none;transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+body.land-simple .smark svg{fill:var(--bg);width:24px;height:24px;margin-left:4px}
+body.land-simple .smark::before{inset:-12px;border-radius:50%;background:none;box-shadow:inset 0 0 0 1px var(--hair2);filter:none;animation:none;opacity:1}
+body.land-simple .smark:hover{transform:scale(1.05);box-shadow:0 0 0 6px var(--hair)}
+body.land-simple .word{font:800 50px/1.1 var(--dot);letter-spacing:.08em;margin:0 -.08em 0 0;text-transform:uppercase;color:var(--text)}
+body.land-simple .tag{font:400 11px var(--mono);text-transform:uppercase;letter-spacing:.24em;color:var(--dim);margin:4px 0 10px}
+body.land-simple .tag .dot{display:block;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+body.land-simple .tag{display:flex;align-items:center;gap:9px}
+body.land-simple .hint{font:400 11px var(--mono);letter-spacing:.06em}
+:root[data-theme=light] body.land-simple .kchip{color:var(--dim);box-shadow:inset 0 0 0 1px var(--line2)}
+/* ---- the logo: a dot-matrix play symbol in a black disc ---- */
+.menubar .mark,:root[data-theme] .menubar .mark{width:20px;height:20px;border-radius:50%;background:none;box-shadow:0 0 0 1px var(--line2);margin:0 8px 0 4px}
+.menubar .mark svg,:root[data-theme] .menubar .mark svg{width:20px;height:20px;margin:0;fill:initial;stroke:none}
+.about .logo i{width:54px;height:54px;background:none;box-shadow:0 0 0 1px var(--line2);overflow:hidden}
+.about .logo i svg{width:54px;height:54px;margin:0;fill:initial;stroke:none}
+.about .logo{gap:14px}
+#i-logo,#i-logo *,#i-logo-s,#i-logo-s *{stroke:none}
+body.land-simple .smark{background:none;box-shadow:0 0 0 1px var(--hair2);overflow:visible}
+body.land-simple .smark svg{width:76px;height:76px;margin:0;fill:initial}

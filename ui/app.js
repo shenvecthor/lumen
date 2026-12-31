@@ -499,7 +499,7 @@ const DEFAULTS = {
   speedStepMode: "preset", afterPlayback: "nothing", keepRecent: false, minimalView: false, engine: "auto",
   lockAspect: true, fitOnOpen: false, singleInstance: true, explorerOpen: "play",
   theme: "dark", accent: "red", accentCustom: "#e8202a", showTitle: true,
-  glow: "off", landingFx: "full", landingStyle: "matrix", neonColors: "accent", uiFont: "grotesk", gpuFx: true, fxQuality: "auto", showInfo: true,
+  glow: "off", landingFx: "full", landingStyle: "matrix", uiFont: "grotesk", showInfo: true,
   hdr: { tone: "auto", dynamic: true, output: true },
   gestures: { pinch: true, pan: true, swipeSeek: true, maxZoom: 400 },
   ambient: false, ambientStrength: 70, vizStyle: "bars", seekPreview: true,
@@ -558,15 +558,12 @@ function applyAppearance(){
   root.style.setProperty("--glow", hexA(a, .6 * g)); root.style.setProperty("--glow2", hexA(a, .3 * g)); root.style.setProperty("--glow3", hexA(a, .14 * g));
   document.body.classList.toggle("glow-off", g === 0);
   root.style.setProperty("--font", (UI_FONTS[settings.uiFont] || UI_FONTS.segoe)[1]);
-  const neon = settings.landingStyle === "neon", ls = settings.landingStyle;
-  document.body.classList.toggle("land-neon", neon); document.body.classList.toggle("land-orb", ls === "orb");
+  if (!["matrix", "aperture", "simple"].includes(settings.landingStyle)) settings.landingStyle = "matrix";   // Neon sign and Light orb were retired in 2.0
+  const ls = settings.landingStyle;
   document.body.classList.toggle("land-aperture", ls === "aperture");
   document.body.classList.toggle("land-matrix", ls === "matrix");
-  document.body.classList.toggle("land-simple", ls === "simple" || !["neon", "orb", "aperture", "matrix"].includes(ls));
+  document.body.classList.toggle("land-simple", ls === "simple");
   document.body.classList.toggle("min-view", settings.minimalView);
-  document.body.classList.toggle("neon-rainbow", neon && settings.neonColors === "rainbow");
-  const [n1, n2, n3] = settings.neonColors === "synthwave" ? ["#ff2bd6", "#7b3cff", "#19e6ff"] : [a, b, hueShift(a, -55)];
-  root.style.setProperty("--n1", n1); root.style.setProperty("--n2", n2); root.style.setProperty("--n3", n3);
   const fx = landingFxLevel();
   document.body.classList.toggle("fx-calm", fx === "calm"); document.body.classList.toggle("fx-off", fx === "off");
   stage.classList.toggle("no-title", !settings.showTitle);
@@ -1912,11 +1909,8 @@ const SETTINGS_UI = {
     ["glow", "seg", "Neon glow", "Light-up effect around buttons, sliders, panels and the seek bar", [["off","Off"],["soft","Soft"],["neon","Neon"]]],
     ["uiFont", "select", "Interface font", "", Object.entries(UI_FONTS).map(([k, [l]]) => [k, l])],
     ["Start screen"],
-    ["landingStyle", "seg", "Style", "Dot matrix: a glyph of dots that reacts to your pointer. Simple is the lightest.", [["matrix","Dot matrix"],["aperture","Aperture"],["simple","Simple"],["neon","Neon sign"],["orb","Light orb"]]],
-    ["neonColors", "seg", "Neon colours", "For the neon sign", [["accent","Accent"],["synthwave","Synthwave"],["rainbow","Colour cycle"]]],
-    ["landingFx", "seg", "Animation", "The glyph's slow ripple, the breathing iris, or the neon sign's tubes, grid and sparks", [["full","Full"],["calm","Calm"],["off","Still"]]],
-    ["gpuFx", "toggle", "GPU effects", "Real bloom, a wet reflective floor, thousands of spark trails and light that follows your cursor (Full animation, neon sign)"],
-    ["fxQuality", "seg", "Effects quality", "Auto lowers detail if your graphics can't keep up", [["auto","Auto"],["high","High"],["balanced","Balanced"],["low","Low"]]],
+    ["landingStyle", "seg", "Style", "Dot matrix: a glyph of dots that reacts to your pointer. Simple is the lightest.", [["matrix","Dot matrix"],["aperture","Aperture"],["simple","Simple"]]],
+    ["landingFx", "seg", "Animation", "The glyph's slow ripple or the breathing iris", [["full","Full"],["calm","Calm"],["off","Still"]]],
     ["Video"],
     ["ambient", "toggle", "Ambient light", "A soft glow of the picture's colours fills the black bars around the video"],
     ["ambientStrength", "range", "Glow strength", "", { min: 20, max: 100, step: 5, unit: "%" }],
@@ -2111,7 +2105,7 @@ function shortcutsModal(){
     '<button class="btn ghost" id="kCustom">Customize…</button><span class="sp"></span><button class="btn" data-close>Done</button>');
   $("kCustom").onclick = () => settingsModal("shortcuts");
 }
-const aboutModal = () => openModal("About Lumen", `<div class="about"><div class="logo"><i><svg><use href="#i-play"/></svg></i>Lumen</div>
+const aboutModal = () => openModal("About Lumen", `<div class="about"><div class="logo"><i><svg><use href="#i-logo"/></svg></i>Lumen</div>
   <p>Version ${VERSION}</p><p>A lightweight, very customizable media player for Windows.</p>
   <p class="madeby">Made with <span class="heart" aria-label="love">♥</span> by <b>Shane Sahadeo</b></p>
   <p style="font-size:12.5px;color:var(--faint)">Publisher: Shane Sahadeo · © 2026</p>
@@ -2323,9 +2317,7 @@ $("iris").onclick = async () => {
   ir.classList.remove("peek");
   if (items.length) { if (items.some(i => i.kind !== "sub")) clearAll(); add(items, true); }
 };
-$("emblem").onclick = () => { if (NeonGL.running) NeonGL.surge(); const e2 = $("emblem"); e2.classList.remove("surge"); void e2.offsetWidth; e2.classList.add("surge"); setTimeout(() => e2.classList.remove("surge"), 600); setTimeout(openFiles, 160); };
 $("smark").onclick = () => openFiles();
-$("orb").onclick = () => { const o = $("orb"); o.classList.remove("burst"); void o.offsetWidth; o.classList.add("burst"); setTimeout(() => o.classList.remove("burst"), 1100); setTimeout(openFiles, 180); };
 $("bAdd").onclick = addFiles;
 $("bClear").onclick = () => list.length && clearAll();
 
@@ -2883,74 +2875,18 @@ window.__lumenRemote = items => {
 };
 
 /* =====================================================================
-   Start screen: floating motes of light + a spotlight that follows the cursor
+   Start screen
    ===================================================================== */
-let landRaf = 0, motes = [], moteSprite = null, moteColor = "", landLast = 0;
 function landingFxLevel(){
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   return reduce && settings.landingFx === "full" ? "calm" : settings.landingFx;
 }
-// one soft glowing dot, pre-rendered in the sign's colour (read back resolved, so colour-cycle works)
-const probe = document.createElement("i"); probe.style.cssText = "position:absolute;width:0;height:0;color:var(--n1)"; $("empty").appendChild(probe);
-function buildMote(){
-  const col = settings.landingStyle === "orb" ? accentColors()[0] : getComputedStyle(probe).color;
-  if (moteColor === col && moteSprite) return;
-  moteColor = col; moteSprite = document.createElement("canvas"); moteSprite.width = moteSprite.height = 32;
-  const g = moteSprite.getContext("2d"), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-  const clear = col.startsWith("#") ? hexA(col, 0) : col.replace(/^rgba?\(([^,]+),([^,]+),([^,)]+).*$/, "rgba($1,$2,$3,0)");
-  gr.addColorStop(0, "#fff"); gr.addColorStop(.25, col); gr.addColorStop(1, clear);
-  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
-}
-// The neon floor's horizon sits just under the sign's reflection, wherever the layout puts it.
+// where the glyph / iris centre sits, for the start screen's background
 function placeHorizon(){
   const sign = $("sign"), hero = sign.parentElement;
-  $("empty").style.setProperty("--hz", hero.offsetTop + sign.offsetTop + sign.offsetHeight + 10 + "px");
   const ir = [$("glyph"), $("iris")].find(x => x && x.offsetWidth); if (ir) $("empty").style.setProperty("--irisY", hero.offsetTop + sign.offsetTop + ir.offsetTop + ir.offsetHeight / 2 + "px");
 }
 new ResizeObserver(placeHorizon).observe($("empty"));
-/* ---- GPU neon sign ---- */
-let glFailed = false, glColorT = 0;
-const neonProbes = ["--n1", "--n2", "--n3"].map(v2 => { const i = document.createElement("i"); i.style.cssText = `position:absolute;width:0;height:0;color:var(${v2})`; $("empty").appendChild(i); return i; });
-const measureCtx = document.createElement("canvas").getContext("2d");
-function readNeonColors(){
-  NeonGL.setColors(neonProbes.map(i => (getComputedStyle(i).color.match(/[\d.]+/g) || [255, 180, 80]).slice(0, 3).map(x => x / 255)));
-}
-function glLayout(){
-  const empty = $("empty"), sign = $("sign"), hero = sign.parentElement, em = $("emblem"), word = sign.querySelector(".word");
-  const hx = hero.offsetLeft, hy = hero.offsetTop;
-  const cs = getComputedStyle(word), fs = parseFloat(cs.fontSize), font = `${cs.fontWeight} ${fs}px ${cs.fontFamily}`;
-  measureCtx.font = font; const mt = measureCtx.measureText("LUMEN");
-  const asc = mt.fontBoundingBoxAscent ?? fs * .9, desc = mt.fontBoundingBoxDescent ?? fs * .25;
-  const letters = [...word.children].map(sp => ({ ch: sp.textContent.toUpperCase(), x: hx + sp.offsetLeft, y: hy + sp.offsetTop + (sp.offsetHeight - asc - desc) / 2 + asc, r: hx + sp.offsetLeft + sp.offsetWidth, b: hy + sp.offsetTop + sp.offsetHeight }));
-  const ex = hx + em.offsetLeft, ey = hy + em.offsetTop, ew = em.offsetWidth;
-  const x0 = Math.min(ex, ...letters.map(l => l.x)) - 30, y0 = ey - 20;
-  const x1 = Math.max(ex + ew, ...letters.map(l => l.r)) + 30, y1 = Math.max(...letters.map(l => l.b)) + 16;
-  return {
-    w: empty.clientWidth, h: empty.clientHeight, hz: hy + sign.offsetTop + sign.offsetHeight + 10,
-    sign: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, split: (ey + ew + 4 - y0) / (y1 - y0),
-    emb: { cx: ex + ew / 2, cy: ey + em.offsetHeight / 2, u: ew / 248 },
-    letters, font, fs, texScale: Math.min(devicePixelRatio || 1, 2), calm: false,
-  };
-}
-function glWanted(){
-  return settings.gpuFx && !glFailed && settings.landingStyle === "neon" && landingFxLevel() === "full"
-    && !$("empty").classList.contains("hidden") && !document.hidden;
-}
-function startGL(){
-  if (!NeonGL.ok && !NeonGL.init($("neongl"), $("empty"))) { glFailed = true; return false; }
-  readNeonColors();
-  if (!NeonGL.start(glLayout(), { quality: settings.fxQuality })) return false;
-  clearInterval(glColorT); glColorT = setInterval(readNeonColors, 250);      // follows colour changes / colour cycle
-  return true;
-}
-function stopGL(){ if (NeonGL.running) NeonGL.stop(); clearInterval(glColorT); document.body.classList.remove("gl-sign"); }
-NeonGL.onlost = () => { glFailed = true; stopGL(); landingLoop(); };
-NeonGL.onslow = () => { glFailed = true; stopGL(); landingLoop(); };      // too slow even on Low → CSS version for this session
-{ const ro = new ResizeObserver(() => { if (NeonGL.running) NeonGL.relayout(glLayout()); });
-  ro.observe($("empty")); ro.observe($("sign").parentElement); ro.observe($("sign")); }   // the hero re-centres when its text changes
-document.fonts?.ready.then(() => { if (NeonGL.running) NeonGL.relayout(glLayout()); });
-$("emblem").addEventListener("pointerenter", () => NeonGL.hover(true));
-$("emblem").addEventListener("pointerleave", () => NeonGL.hover(false));
 
 /* ---- dot-matrix glyph (start screen) ---- */
 const Glyph = (() => {
@@ -3003,35 +2939,6 @@ const Glyph = (() => {
 function landingLoop(){
   placeHorizon();
   if (settings.landingStyle === "matrix" && !$("empty").classList.contains("hidden") && !document.hidden) Glyph.start(); else Glyph.stop();
-  cancelAnimationFrame(landRaf);
-  const c = $("motes"), visible = !$("empty").classList.contains("hidden") && !document.hidden;
-  if (glWanted() && startGL()) {
-    document.body.classList.add("gl-sign"); NeonGL.setQuality(settings.fxQuality);
-    c.getContext("2d").clearRect(0, 0, c.width, c.height); return;
-  }
-  stopGL();                                         // hidden, Calm/Still, orb style or no WebGL2 → CSS version, GPU memory freed
-  if (!visible || landingFxLevel() !== "full" || ["simple", "aperture", "matrix"].includes(settings.landingStyle)) { c.getContext("2d").clearRect(0, 0, c.width, c.height); return; }
-  buildMote();
-  if (!motes.length) motes = Array.from({ length: 46 }, () => ({ x: Math.random(), y: Math.random(), r: 2 + Math.random() * 5, s: .00025 + Math.random() * .0007, p: Math.random() * 6.28, w: .3 + Math.random() * .7 }));
-  const frame = t => {
-    landRaf = requestAnimationFrame(frame);
-    if (t - landLast < 33) return; landLast = t;               // ~30 fps is plenty
-    if (!moteColor) buildMote();
-    const dpr = devicePixelRatio || 1, W = c.clientWidth * dpr, H = c.clientHeight * dpr;
-    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-    const g = c.getContext("2d"); g.clearRect(0, 0, W, H);
-    const neonSign = settings.landingStyle !== "orb";
-    g.globalCompositeOperation = !neonSign && document.documentElement.dataset.theme === "light" ? "source-over" : "lighter";
-    for (const m of motes) {
-      m.y -= m.s; m.x += Math.sin(t / 2400 + m.p) * .00018;
-      if (m.y < -.05) { m.y = 1.05; m.x = Math.random(); }
-      const tw = .35 + .65 * Math.abs(Math.sin(t / 900 * m.w + m.p));
-      g.globalAlpha = tw * .8; const sz = m.r * (neonSign ? 2.3 : 4) * dpr;
-      g.drawImage(moteSprite, m.x * W - sz / 2, m.y * H - sz / 2, sz, sz);
-    }
-    g.globalAlpha = 1;
-  };
-  landRaf = requestAnimationFrame(frame);
 }
 $("empty").addEventListener("pointermove", e => {
   const r = $("empty").getBoundingClientRect();
@@ -3039,8 +2946,6 @@ $("empty").addEventListener("pointermove", e => {
 });
 document.addEventListener("visibilitychange", landingLoop);
 $("ver").textContent = "v" + VERSION;
-// Rainbow mode recolours the motes each frame from the animated CSS colour
-setInterval(() => { if (document.body.classList.contains("neon-rainbow") && !document.body.classList.contains("gl-sign") && !$("empty").classList.contains("hidden")) moteColor = ""; }, 400);
 
 /* =====================================================================
    2.0 — Aperture start screen
@@ -3695,7 +3600,7 @@ async function clipModal(){
   };
 }
 
-window.__lumen = { gl: () => NeonGL.stats(), glOn: () => NeonGL.running, get settings(){ return settings; }, get geo(){ return geo; }, get pic(){ return pic; }, get box(){ return box; }, zoomAt: (...a) => zoomAt(...a), get subs(){ return subs; }, get AG(){ return AG; }, keyMap: () => keyMap, media: v, get subs2(){ return subs; }, applyVideoFilter: () => applyVideoFilter(), applyAudio: () => applyAudio(), engine: () => engine, get chapters(){ return chapters; }, get saved(){ return saved; }, get list(){ return list; }, get idx(){ return idx; }, afterPlayback: () => afterPlayback(), dragPos,
+window.__lumen = { get settings(){ return settings; }, get geo(){ return geo; }, get pic(){ return pic; }, get box(){ return box; }, zoomAt: (...a) => zoomAt(...a), get subs(){ return subs; }, get AG(){ return AG; }, keyMap: () => keyMap, media: v, get subs2(){ return subs; }, applyVideoFilter: () => applyVideoFilter(), applyAudio: () => applyAudio(), engine: () => engine, get chapters(){ return chapters; }, get saved(){ return saved; }, get list(){ return list; }, get idx(){ return idx; }, afterPlayback: () => afterPlayback(), dragPos,
   get S(){ return S; }, get mp(){ return mp; }, paletteCommands: () => paletteCommands(), mediaFacts: () => mediaFacts(), frameStep: d => frameStep(d), get frameDur(){ return frameDur; },
   openUrl: (u, q) => openUrl(u, q), toggleMini: f => toggleMini(f), clipModal: () => clipModal(), get clipJob(){ return clipJob; }, setChapters: c => setChapters(c) };
 })();

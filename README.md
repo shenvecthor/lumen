@@ -8,8 +8,8 @@
 
 Plays practically anything — files, streams and YouTube links · installer or portable · no telemetry
 
-[![Download installer (x64)](https://img.shields.io/badge/Download-Installer%20x64-ff9a3c?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/shenvecthor/lumen/releases/latest)
-[![Download portable (x64)](https://img.shields.io/badge/Download-Portable%20zip%20x64-ff7a59?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/shenvecthor/lumen/releases/latest)
+[![Download installer (x64)](https://img.shields.io/badge/Download-Installer%20x64-e8202a?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/shenvecthor/lumen/releases/latest)
+[![Download portable (x64)](https://img.shields.io/badge/Download-Portable%20zip%20x64-111111?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/shenvecthor/lumen/releases/latest)
 
 ARM64 (Snapdragon / Surface) builds are on the [latest release page](https://github.com/shenvecthor/lumen/releases/latest).
 
@@ -165,7 +165,7 @@ All versions and SHA-256 checksums are on the [Releases page](https://github.com
 - **Themes:** Black (true black, great on OLED), Charcoal, Graphite and Paper (light).
 - **10 accent colours** (signal red by default) or any custom colour; 6 interface fonts (Space Grotesk by default).
 - **Neon glow** around buttons, sliders and panels: Off (default), Soft or Neon (Shift+G).
-- **Start screen:** **Dot matrix** (default): a circle of dots that ripples, lights up under your pointer, becomes a drop arrow when you drag files in and scatters as the video opens; **Aperture**: a breathing camera iris with light leaks and film grain, pure CSS, that opens onto your video; **Simple** (nothing running in the background); a GPU-rendered **neon sign** with real bloom, a wet reflective floor, thousands of spark trails and light that follows your cursor, or a **light orb**. Animation can be Full, Calm or Still, and Calm is used automatically if Windows asks for reduced motion.
+- **Start screen:** **Dot matrix** (default): a circle of dots that ripples, lights up under your pointer, becomes a drop arrow when you drag files in and scatters as the video opens. Also available: **Aperture**, a breathing camera iris that opens onto your video, and **Simple**, with nothing animating at all. Animation can be Full, Calm or Still, and Calm is used automatically if Windows asks for reduced motion.
 - **Control bar:** compact / normal / large, thin or thick seek bar, choose which buttons appear, total or remaining time, skip size.
 - **Mouse:** choose what click, double-click and the wheel do. Optional "seek by side": double-click the left or right third to skip, the middle for fullscreen.
 - **Touchpad:** pinch to zoom, two-finger move, two-finger swipe to seek; each can be switched off.
@@ -180,7 +180,6 @@ All versions and SHA-256 checksums are on the [Releases page](https://github.com
 | <img src="docs/screenshots/playing.png" alt="Playing with the info strip and chapter seek bar"><br>**Info strip and chapter seek bar** | <img src="docs/screenshots/palette.png" alt="Command palette"><br>**Command palette** (Ctrl+K) |
 | <img src="docs/screenshots/clip-export.png" alt="Clip export"><br>**Clip export** | <img src="docs/screenshots/resume.png" alt="Resume prompt"><br>**"Continue from…?"** |
 | <img src="docs/screenshots/settings-search.png" alt="Settings search"><br>**Settings search** | <img src="docs/screenshots/mini-player.png" alt="Mini player"><br>**Mini player** |
-| <img src="docs/screenshots/aperture.png" alt="Aperture start screen"><br>**Aperture start screen** (optional) | <img src="docs/screenshots/neon-start.png" alt="Neon start screen"><br>**Neon start screen** (optional, GPU-rendered) |
 | <img src="docs/screenshots/quick-menu.png" alt="Right-click quick menu"><br>**Right-click quick menu** | <img src="docs/screenshots/statistics.png" alt="Statistics"><br>**Statistics** (movable) |
 | <img src="docs/screenshots/adjust-video.png" alt="Video adjustments"><br>**Video adjustments** | <img src="docs/screenshots/adjust-audio.png" alt="Equalizer and audio"><br>**Equalizer, boost and normalization** |
 | <img src="docs/screenshots/subtitle-studio.png" alt="Subtitle studio"><br>**Subtitle studio with live preview** | <img src="docs/screenshots/about.png" alt="About Lumen"><br>**About** |
@@ -298,7 +297,7 @@ On Windows (PowerShell), set the variables with `$env:GOOS="windows"` and so on,
 | `aspect.go` | Window-shape maths (aspect lock, fit, video size presets) |
 | `instance_windows.go` | Single-window handoff |
 | `main_other.go` | Development harness for non-Windows systems |
-| `ui/` | The interface: `index.html`, `app.css`, `app.js`, `mkv.js` (in-page MKV reader for dropped files), `neon-gl.js` (WebGL2 start screen), `fonts/` (bundled WOFF2 fonts and their licenses) |
+| `ui/` | The interface: `index.html`, `app.css`, `app.js`, `mkv.js` (in-page MKV reader for dropped files), `fonts/` (bundled WOFF2 fonts and their licenses) |
 | `winres/` | Icon, version information and manifest |
 | `third_party/go-webview2` | Vendored WebView2 bindings with a small extension |
 
@@ -312,7 +311,6 @@ On Windows (PowerShell), set the variables with `$env:GOOS="windows"` and so on,
 - **Dot matrix start screen:** a few hundred dots drawn on a canvas at up to 30 frames a second, only while the start screen is visible; with animation set to Still it draws a single frame.
 - **Aperture start screen:** an SVG iris whose eight blades are moved by registered CSS custom properties (breathing, hover, drop and open are just transitions), light leaks as composited gradients, and a pre-rendered grain tile; the reveal is a growing radial mask. Nothing runs while a video plays.
 - **Mini player:** the main window loses its caption and draws edge to edge (a `WM_NCCALCSIZE` hook), stays on top, and is moved or resized by handing the press inside the page to Windows (`WM_NCLBUTTONDOWN`).
-- **Neon start screen:** a WebGL2 renderer with HDR bloom, instanced GPU sparks and ACES tone mapping. It steps its quality down automatically, falls back to CSS on slow or software-only graphics, and stops completely while a video plays.
 - **Single window:** a named mutex plus `%LOCALAPPDATA%\Lumen\instance.json`; a second launch posts its file list (token-protected, loopback only) to the running window and exits.
 
 ## Version history
